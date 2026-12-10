@@ -1,0 +1,57 @@
+# Changelog
+
+All notable changes to PlayHead are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/),
+and versions follow [Semantic Versioning](https://semver.org/). Release notes for tagged versions are also
+generated from Conventional Commits by the release workflow.
+
+## [Unreleased]
+
+## [0.1.0] - Unreleased
+
+The first release. Nothing in it has run against the real Spotify or a real Pulse server yet; see "Known limits" in
+the [README](README.md).
+
+### Tracking
+
+- Polls one Spotify account's playback state (adaptively, every 5 s while playing) and records every play in SQLite:
+  track, start, end, time actually listened, device, context and whether it was skipped.
+- Fills gaps from Spotify's recently-played list, and imports the extended streaming history export. Imported rows
+  that match a recorded play are merged; importing the same file twice does nothing.
+- Catalog of artists, albums, tracks, devices and contexts, enriched from Spotify.
+- Statistics computed on demand in the configured timezone: listening time, top tracks, artists, albums and
+  playlists, a timeline, a weekday-by-hour heatmap, streaks, discoveries and breakdowns by device and source.
+
+### Control and MCP
+
+- Playback control (play, pause, skip, seek, volume, shuffle, repeat), devices, queue, search, saved tracks and
+  playlists.
+- An MCP server at `/api/v1/mcp` (streamable HTTP) with a tool for every API operation that is not browser-only,
+  classed as read, write or destructive ([tool reference](docs/reference/mcp-tools.md)); `playhead mcp stdio` for
+  clients that only speak stdio.
+- An OAuth 2.1 authorization server for MCP clients (authorization code with PKCE, dynamic client registration,
+  client metadata documents, refresh with rotation), a consent page, and **Settings → Connected apps**. Its tokens
+  are valid on the MCP endpoint only.
+
+### Events
+
+- Track started and finished, playback paused, resumed and stopped, and device changed, published to Pulse (NATS
+  JetStream) through a transactional outbox, delivered at least once ([event contracts](docs/contracts/events.md)).
+
+### Server and accounts
+
+- One static Go binary with an embedded React web UI (installable as a PWA), an OpenAPI 3 description
+  (`api/openapi.yaml`) and commands `serve`, `admin`, `mcp`, `config`, `migrate`, `backup`, `restore`,
+  `healthcheck`, `openapi` and `version`.
+- Sign-in with a password (optionally TOTP) or OIDC single sign-on; API tokens (`ph_`) with per-permission grants;
+  an audit log and a change feed.
+- The Spotify refresh token is sealed at rest. Health, readiness and Prometheus metrics are on a separate management
+  listener.
+- Consistent online backups and restore.
+
+### Packaging
+
+- Release archives for Linux, macOS and Windows (amd64 and arm64) with checksums, and a multi-architecture
+  container image on `ghcr.io/aurimasniekis/playhead` and `docker.io/aurimasniekis/playhead`.
+
+[Unreleased]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/aurimasniekis/go-playhead/releases/tag/v0.1.0

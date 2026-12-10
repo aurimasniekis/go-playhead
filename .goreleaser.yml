@@ -33,7 +33,8 @@ archives:
       - README.md
       - playhead.example.yaml
       - .env.example
-      - docs/guides/*.md
+      - CHANGELOG.md
+      - SECURITY.md
 
 checksum:
   name_template: checksums.txt
