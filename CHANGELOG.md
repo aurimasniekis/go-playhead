@@ -51,7 +51,7 @@ the [README](README.md).
 ### Packaging
 
 - Release archives for Linux, macOS and Windows (amd64 and arm64) with checksums, and a multi-architecture
-  container image on `ghcr.io/aurimasniekis/playhead`.
+  container image on `ghcr.io/aurimasniekis/playhead` and `docker.io/aurimasniekis/playhead`.
 
 [Unreleased]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/aurimasniekis/go-playhead/releases/tag/v0.1.0
