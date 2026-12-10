@@ -82,6 +82,9 @@ test('a seek on another client moves the mini player', async ({ page, context })
  * library has only four tracks), so the room reserved under the content
  * matters; without it the last row would end behind the bar.
  */
+/** The least room, in px, between the last item of a page and the top of the bar. */
+const MIN_GAP = 16
+
 async function squeeze(page: Page, height = 360) {
   const size = page.viewportSize()!
   await page.setViewportSize({ width: size.width, height })
@@ -98,10 +101,10 @@ test('the last row of a page stays clear of the mini player', async ({ page }) =
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
   const last = (await page.getByRole('list', { name: 'Liked songs' }).getByRole('listitem').last().boundingBox())!
   const bar = (await mini.boundingBox())!
-  expect(last.y + last.height, 'the last track ends above the bar').toBeLessThanOrEqual(bar.y)
+  expect(bar.y - (last.y + last.height), 'the last track ends a clear gap above the bar').toBeGreaterThanOrEqual(MIN_GAP)
   // The page's own bottom padding can hide a missing reservation, so check the shell's too: it must hold the bar.
   const reserved = await page.locator('main').evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom))
-  expect(reserved, 'the shell reserves at least the bar height under the content').toBeGreaterThanOrEqual(bar.height)
+  expect(reserved, 'the shell reserves the bar height and a gap under the content').toBeGreaterThanOrEqual(bar.height + MIN_GAP)
 })
 
 for (const v of [
@@ -128,7 +131,7 @@ for (const v of [
     const bar2 = (await mini.boundingBox())!
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
     const after = (await page.getByRole('list', { name: 'Liked songs' }).getByRole('listitem').last().boundingBox())!
-    expect(after.y + after.height).toBeLessThanOrEqual(bar2.y)
+    expect(bar2.y - (after.y + after.height), 'the last track ends a clear gap above the bar').toBeGreaterThanOrEqual(MIN_GAP)
   })
 }
 

@@ -44,6 +44,7 @@
   --radius-xl: 12px;
 
   --shadow-float: 0 16px 40px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--border-default);
+  --shadow-bar: 0 -10px 28px -10px rgba(0, 0, 0, 0.6);
   --shadow-card: 0 24px 48px -24px rgba(0, 0, 0, 0.6);
 
   --ease-playhead: cubic-bezier(0.16, 1, 0.3, 1);
