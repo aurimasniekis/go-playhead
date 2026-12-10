@@ -11,7 +11,13 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   // The browser pins a timezone and locale so rendered dates are stable.
-  use: { trace: 'retain-on-failure', timezoneId: 'Europe/Vilnius', locale: 'en-GB' },
+  // E2E_BROWSER_ARGS (space separated) adds Chromium flags where the environment needs them, such as a container.
+  use: {
+    trace: 'retain-on-failure',
+    timezoneId: 'Europe/Vilnius',
+    locale: 'en-GB',
+    launchOptions: { args: (process.env.E2E_BROWSER_ARGS ?? '').split(/\s+/).filter(Boolean) },
+  },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },
     // iPhone 14 viewport, touch and user agent, rendered with Chromium.

@@ -8,6 +8,8 @@ export const inputClass = cn(
   'hover:border-strong focus-visible:border-accent focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent/25',
   'disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-urgent/70 aria-[invalid=true]:focus-visible:ring-urgent/25',
   'read-only:bg-surface',
+  // The custom clear button replaces the browser's own cancel button on type=search.
+  '[&::-webkit-search-cancel-button]:hidden [&::-webkit-search-cancel-button]:appearance-none',
 )
 
 const sizes = { md: 'h-8 pointer-coarse:h-11', lg: 'h-10 pointer-coarse:h-11' }

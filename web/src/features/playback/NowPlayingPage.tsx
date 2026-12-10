@@ -109,7 +109,7 @@ export function NowPlayingPage() {
   const connected = !!np && np.status !== 'disconnected' && np.status !== 'unknown'
   return (
     <PageContainer>
-      <PageHeader title="Now playing" icon={Disc3} />
+      <PageHeader title="Now playing" icon={Disc3} className="mobile-shell:short-landscape:py-2 mobile-shell:short-landscape:[&_h1]:opacity-0" />
       <div className="flex flex-col gap-12 pb-10">
         <div>{body}</div>
         {canHistory && connected && <RecentPlays />}
