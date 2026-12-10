@@ -35,6 +35,7 @@ archives:
       - .env.example
       - CHANGELOG.md
       - SECURITY.md
+      - docs/guides/*.md
 
 checksum:
   name_template: checksums.txt

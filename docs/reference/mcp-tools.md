@@ -47,4 +47,4 @@ so it needs the listed permission. Arguments are the operation's path and query 
 | `update_playlist` | write | `library.write` | Rename or describe a playlist. |
 | `whoami` | read | `public` | Describe the current caller. Returns the signed-in user, permissions and CSRF token, or authenticated=false. Also lists available sign-in methods. |
 
-Resources: `playhead://summary` (read-only, no secrets).
+Resources: `playhead://now-playing` (needs `playback.read`) and `playhead://summary` (read-only, no secrets).

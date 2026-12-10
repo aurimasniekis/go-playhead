@@ -6,6 +6,13 @@ generated from Conventional Commits by the release workflow.
 
 ## [Unreleased]
 
+### Documentation
+
+- A documentation site (VitePress, published to GitHub Pages) built from the guides in `docs/guides`, with the HTTP API
+  reference generated from `api/openapi.yaml`, and a rewritten README.
+- The release archives include the guides.
+- The release workflow pins GoReleaser to an exact version.
+
 ## [0.1.0] - Unreleased
 
 The first release. Nothing in it has run against the real Spotify or a real Pulse server yet; see "Known limits" in
