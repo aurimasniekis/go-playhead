@@ -117,7 +117,10 @@ export async function startServer(name: string): Promise<PlayHeadServer> {
   // The stand-in Spotify serves the whole run of this server.
   const fakePort = await freePort()
   const fakeFd = openSync(path.join(dataDir, 'fakespotify.log'), 'a')
-  const fake = spawn(FAKE_BIN, ['-listen', `127.0.0.1:${fakePort}`], { stdio: ['ignore', fakeFd, fakeFd] })
+  // The library specs need lists that span several pages; the others keep the small default account.
+  // library-refetch counts the requests of a 1,000-track library (20 pages of 50).
+  const fakeArgs = name.endsWith('library-search') ? ['-library', '130'] : name.endsWith('library-refetch') ? ['-library', '1000'] : []
+  const fake = spawn(FAKE_BIN, ['-listen', `127.0.0.1:${fakePort}`, ...fakeArgs], { stdio: ['ignore', fakeFd, fakeFd] })
   closeSync(fakeFd)
   running.add(fake)
   fake.on('exit', () => running.delete(fake))

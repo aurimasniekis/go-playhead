@@ -16,12 +16,34 @@ role lacks the permission it needs.
 | **History** | Every play, newest first, grouped by day, with the time and how long it was listened to. Search by track, artist or album, and filter by source (live, recovered or imported). Open a play to see the device, where it was played from, how it started and ended, pauses and seeks, and to delete it (`history.write`). |
 | **Statistics** | Totals, a timeline, streaks, top tracks, artists, albums and playlists, a weekday-by-hour heatmap, devices and new music, for a period you choose ([Statistics](statistics.md)). |
 | **Search** | Search Spotify for tracks, albums, artists and playlists, with Spotify's filters such as `artist:"Nina Simone"`. Play a result, add a track to the queue or save it to your library. Spotify returns at most 10 results per type. |
-| **Playlists** | The playlists of the connected account and their tracks. Create a playlist, play it or one of its tracks, and remove tracks from it (`library.write`). Renaming a playlist and adding tracks are available through the API and MCP. |
-| **Liked songs** | The tracks you saved in Spotify, newest first. Play them all or start from any track: Spotify has no playlist-style context for saved tracks, so PlayHead sends the loaded tracks as a list, at most 100 from the one you chose. Needs `library.read` (and `playback.control` to play). |
+| **Playlists** | The playlists of the connected account and their tracks. Create a playlist, play it or one of its tracks, and remove tracks from it (`library.write`). Renaming a playlist and adding tracks are available through the API and MCP. [Filter](#filtering-liked-songs-and-playlists) the list by name or owner, and a playlist's tracks by words, artist and album. |
+| **Liked songs** | The tracks you saved in Spotify, newest first. Play them all or start from any track: Spotify has no playlist-style context for saved tracks, so PlayHead sends the loaded tracks as a list, at most 100 from the one you chose. [Filter](#filtering-liked-songs-and-playlists) them by words, artist and album. Needs `library.read` (and `playback.control` to play). |
 | **MCP** | Connect an assistant: the server address, ready-made snippets, a token dialog with presets, the tools and what assistants changed ([MCP](mcp.md)). |
 | **Settings** | **Profile** (your account, this device, install), **Security** (password, authenticator, sessions, single sign-on), **Spotify** ([Spotify app setup](spotify-app.md)), **Import** ([Import your history](import.md)), **API tokens**, **Connected apps** ([MCP](mcp.md)) and **Users** (administrators). |
 
 ![Liked songs: the saved tracks with a play button on each, and the mini player along the bottom](../../site/public/screenshots/liked-songs.png "Liked songs, with the mini player")
+
+### Filtering Liked songs and playlists
+
+Liked songs, a playlist and the list of playlists have a filter box above the list. It narrows the list as you type:
+
+- **Liked songs and a playlist** match every word you type against the title, the artists and the album, ignoring case and accents (`beyonce` finds Beyoncé). The **Artist** and **Album** selects narrow it further; each lists what is left with a count, and the album list only shows the chosen artist's albums. Choosing another artist clears the album.
+- **Playlists** match the words against the name and the owner, and an **Owner** select appears when the playlists have more than one.
+- A line under the filter says how many are left, for example "2 of 130 tracks". **Clear filters** resets the box and the selects.
+- **Play** from a filtered list plays the tracks that are left, in order and at most 100 from the one you chose, and the button at the top reads **Play filtered tracks**. A playlist is played as a list while it is filtered, because Spotify cannot play part of a playlist as its context.
+- The filter is kept in the address (`?q=`, `artist=`, `album=`, `owner=`), so a reload, the back button and a bookmarked link keep it. Press `/` on these screens to focus the box.
+
+Spotify serves 50 items at a time and cannot search a library, so the filter covers the *whole* list by reading the
+pages you have not opened yet, one request after another, while a filter is set. The reading starts when you pause
+typing (not on the first key) and leaves about 150 ms between two requests, so a long read does not crowd the
+tracker's own calls to Spotify. A progress bar shows how far it is, the count line announces the result once when it is
+over, and Play waits until then. Pages already read stay loaded for the rest of your visit, so a second filter on the
+same screen is instant; when you leave, or remove a track from a playlist, only the first page is kept, so coming back
+reads one page, and a filter that is still set reads the rest again, paced. The reading stops after 2,000 entries (40
+requests), and the screen then says that only the first part is searched. When Spotify says it is rate limiting
+PlayHead, the reading waits for the time it asks for and goes on by itself; if a page still fails, or fails for another
+reason, the filter shows what it has and offers **Try again**. On a phone the date is left out of a track row, and
+below 360 px the duration too, so the title and artist stay readable.
 
 ### The mini player
 
@@ -42,7 +64,7 @@ Press `?` for the list. Sequences are typed one key after the other:
 | `g` `n` | Now playing |
 | `g` `h` | History |
 | `g` `t` | Statistics |
-| `/` | Search |
+| `/` | Search; on Liked songs, Playlists and a playlist it focuses the filter box instead |
 | `g` `p` | Playlists |
 | `g` `l` | Liked songs |
 | `g` `s` | Settings |

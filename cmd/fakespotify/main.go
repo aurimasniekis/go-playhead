@@ -30,6 +30,7 @@ import (
 func main() {
 	listen := flag.String("listen", "127.0.0.1:9099", "address to listen on")
 	free := flag.Bool("free", false, "act as a free account: control commands answer PREMIUM_REQUIRED")
+	library := flag.Int("library", 0, "also like this many extra tracks by a few artists and fill the account with playlists, to try long lists")
 	flag.Parse()
 
 	f := spotifytest.New()
@@ -53,6 +54,9 @@ func main() {
 		f.World().Saved = append(f.World().Saved, tracks[i].URI)
 	}
 	f.Unlock()
+	if *library > 0 {
+		seedLibrary(f, *library)
+	}
 	f.Play(tracks[0], 0, true)
 
 	go func() {
@@ -65,4 +69,42 @@ func main() {
 	log.Printf("fake Spotify on http://%s (client id %s, client secret %s)", *listen, spotifytest.ClientID, spotifytest.ClientSecret)
 	srv := &http.Server{Addr: *listen, Handler: f, ReadHeaderTimeout: 5 * time.Second}
 	log.Fatal(srv.ListenAndServe())
+}
+
+// seedLibrary likes n extra tracks (newest first) by five artists with three albums each, and adds playlists: a
+// long one, a few named ones and 55 "Daily Mix" lists from another owner, so that every list spans several pages.
+func seedLibrary(f *spotifytest.Fake, n int) {
+	artists := []string{"Aurora Lane", "Blue Harbor", "Cedar Choir", "Delta Fox", "Ember Hall"}
+	first := []string{"Amber", "Brisk", "Calm", "Distant", "Electric", "Faded", "Golden", "Hollow", "Ivory", "Jade"}
+	second := []string{"Anthem", "Bridge", "Canyon", "Dawn", "Echo", "Field", "Garden", "Harbour", "Island", "Journey", "Kite", "Lantern"}
+	items := make([]*spotify.Item, n)
+	uris := make([]string, n)
+	for i := range items {
+		artist := artists[i%len(artists)]
+		it := spotifytest.Track(fmt.Sprintf("L%03d", i+1), fmt.Sprintf("%s %s", first[i%len(first)], second[(i/len(first))%len(second)]), int64(150_000+(i%40)*3_000))
+		ref := spotify.Artist{ID: fmt.Sprintf("lar%d", i%len(artists)), URI: fmt.Sprintf("spotify:artist:lar%d", i%len(artists)), Name: artist}
+		it.Artists = []spotify.Artist{ref}
+		it.Album.Artists = []spotify.Artist{ref}
+		it.Album.ID = fmt.Sprintf("lal%d-%d", i%len(artists), (i/len(artists))%3)
+		it.Album.URI = "spotify:album:" + it.Album.ID
+		it.Album.Name = fmt.Sprintf("%s, Volume %d", artist, (i/len(artists))%3+1)
+		items[i], uris[i] = it, it.URI
+	}
+	f.AddTracks(items...)
+	var evening []string
+	for i, u := range uris {
+		if i%len(artists) == 2 {
+			evening = append(evening, u)
+		}
+	}
+	f.Lock()
+	f.World().Saved = append([]string(nil), uris...)
+	f.Unlock()
+	f.AddPlaylist("big", "Big Mix", "", uris...)
+	f.AddPlaylist("morning", "Morning Run", "", uris[:min(12, n)]...)
+	f.AddPlaylist("evening", "Evening Wind Down", "", evening...)
+	for i := 1; i <= 55; i++ {
+		f.AddPlaylist(fmt.Sprintf("dm%02d", i), fmt.Sprintf("Daily Mix %02d", i), "Spotify", uris[i%n])
+	}
+	f.AddPlaylist("roadtrip", "Road Trip 2024", "Alice", uris[:min(5, n)]...)
 }

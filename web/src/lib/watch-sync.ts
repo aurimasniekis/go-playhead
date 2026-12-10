@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { qk } from './api/queries'
+import { isLibraryList, trimToFirstPage } from './library-pages'
 import { sessionQuery } from './session'
 import { createWatch, watchStore, type ChangeEvent, type Watch } from './watch'
 
@@ -25,6 +26,9 @@ export function applyChanges(qc: QueryClient, changes: ChangeEvent[]) {
 
 /** resetAll refetches everything but the session (the server could not replay what we missed). */
 export function resetAll(qc: QueryClient) {
+  // The library lists hold as many pages as a filter read; refetching them would re-read every page at once, so they
+  // go back to the first page and an active filter reads the rest again, paced.
+  for (const q of qc.getQueryCache().findAll({ predicate: (x) => isLibraryList(x.queryKey) })) trimToFirstPage(qc, q.queryKey)
   void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== qk.session[0] })
 }
 

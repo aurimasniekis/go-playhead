@@ -40,6 +40,21 @@ func (f *Fake) AddTracks(items ...*spotify.Item) {
 	f.w.Catalog = append(f.w.Catalog, items...)
 }
 
+// AddPlaylist adds a playlist to the account's library: its tracks are the catalogue items with the given URIs,
+// and owner is the display name shown for it (empty: the signed-in user).
+func (f *Fake) AddPlaylist(id, name, owner string, uris ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	o := spotify.Owner{ID: f.User.ID, DisplayName: f.User.DisplayName}
+	if owner != "" {
+		o = spotify.Owner{ID: "owner-" + id, DisplayName: owner}
+	}
+	f.w.Lists = append(f.w.Lists, &fakePlaylist{
+		Playlist: spotify.Playlist{ID: id, URI: "spotify:playlist:" + id, Name: name, Owner: o, SnapshotID: "snap1"},
+		URIs:     append([]string(nil), uris...),
+	})
+}
+
 // SetDevices sets the available devices.
 func (f *Fake) SetDevices(d ...spotify.Device) {
 	f.mu.Lock()

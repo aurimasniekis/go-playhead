@@ -10,6 +10,8 @@ interface TrackRowProps {
   subtitle?: React.ReactNode
   /** Quiet facts on the right (time, duration). */
   meta?: React.ReactNode
+  /** Extra classes of the meta column, for example to hide it on a very small screen. */
+  metaClassName?: string
   /** Badges under the subtitle. */
   badges?: React.ReactNode
   /** Visible action buttons; kept outside the row's own button so nothing nests. */
@@ -21,7 +23,7 @@ interface TrackRowProps {
 }
 
 /** TrackRow is one line of a track list: artwork, title, artists, quiet facts and actions. Used by queue, history, search and playlists. */
-export function TrackRow({ image, imageAlt = '', title, subtitle, meta, badges, actions, onOpen, openLabel, className }: TrackRowProps) {
+export function TrackRow({ image, imageAlt = '', title, subtitle, meta, metaClassName, badges, actions, onOpen, openLabel, className }: TrackRowProps) {
   const body = (
     <>
       <Artwork src={image} alt={imageAlt} className="size-11 rounded-sm" iconClassName="size-1/2" />
@@ -30,7 +32,7 @@ export function TrackRow({ image, imageAlt = '', title, subtitle, meta, badges, 
         {subtitle && <span className="block truncate text-meta font-normal text-muted">{subtitle}</span>}
         {badges && <span className="mt-1 flex flex-wrap gap-1">{badges}</span>}
       </span>
-      {meta && <span className="shrink-0 text-right text-meta font-normal text-muted tabular">{meta}</span>}
+      {meta && <span className={cn('shrink-0 text-right text-meta font-normal text-muted tabular', metaClassName)}>{meta}</span>}
     </>
   )
   const cls = 'flex min-w-0 flex-1 items-center gap-3 text-left'

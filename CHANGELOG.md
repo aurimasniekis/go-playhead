@@ -6,8 +6,22 @@ generated from Conventional Commits by the release workflow.
 
 ## [Unreleased]
 
+### Added
+
+- Web UI: a filter on Liked songs, on a playlist and on the list of playlists. Match words against the title, artists and
+  album (or a playlist's name and owner), narrow by artist, album or owner, see "n of m", and clear it in one click.
+  It covers the whole library, not just the loaded page: while a filter is set the UI reads the remaining pages one
+  request at a time, 150 ms apart, starting when typing pauses (up to 2,000 entries), with a progress bar; a 429 pauses
+  it for the Retry-After. Only the first page stays loaded when you leave, so coming back or removing a track from a
+  playlist is one request, not one per page read. Play from a filtered list plays the matching tracks in
+  order. The filter lives in the address and `/` focuses it. No server or API change.
+- `cmd/fakespotify -library N` likes N extra tracks by five artists and adds a long playlist and 58 more playlists, to
+  try long lists by hand.
+
 ### Fixed
 
+- Web UI: a playlist row's accessible name is now its visible text (title, owner and track count). It was
+  `Open playlist <name>`, which does not contain what is shown.
 - Web UI: the mini player now reads as separate from the page. It has a stronger top edge, a soft shadow and a progress line
   inside the bar, its content lines up with the page column, and the page keeps a clear gap above it at the end of a long
   list on desktop, tablet and phone.

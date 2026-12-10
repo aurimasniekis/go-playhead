@@ -25,7 +25,8 @@ go run ./cmd/fakespotify -listen 127.0.0.1:9099
 ```
 
 `-listen` defaults to `127.0.0.1:9099`. Add `-free` to act as a free account: control commands then answer
-`PREMIUM_REQUIRED`, as Spotify does without Premium.
+`PREMIUM_REQUIRED`, as Spotify does without Premium. Add `-library 130` to like that many extra tracks by five artists
+and to fill the account with 59 playlists (one of 130 tracks), which is enough to try the filters on lists longer than one page of 50.
 
 ## 3. Create an administrator and start PlayHead
 
