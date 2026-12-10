@@ -4,7 +4,7 @@ import { ListMusic, Play, Trash2 } from 'lucide-react'
 import { PageContainer, PageHeader } from '@/components/shell/PageHeader'
 import { Button, IconButton } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { EmptyState, ErrorState, Skeleton, Spinner } from '@/components/ui/feedback'
+import { EmptyState, ErrorState, Skeleton } from '@/components/ui/feedback'
 import { usePlay } from '@/features/playback/commands'
 import { Artwork } from '@/features/playback/Artwork'
 import { TrackList, TrackRow } from '@/features/playback/TrackRow'
@@ -18,6 +18,7 @@ import { trimToFirstPage } from '@/lib/library-pages'
 import { playableUris } from '@/lib/playback'
 import { commandError, spotifyHint } from '@/lib/spotify'
 import { LibraryFilterBar } from './LibraryFilterBar'
+import { LoadMore } from './LoadMore'
 import { useFirstPageOnLeave, useTrackFilter } from './useLibraryFilter'
 
 /**
@@ -135,14 +136,7 @@ export function PlaylistPage({ id }: { id: string }) {
             ))}
           </TrackList>
         )}
-        {items.hasNextPage && !filtering && (
-          <div className="flex justify-center">
-            <Button onClick={() => void items.fetchNextPage()} disabled={items.isFetchingNextPage}>
-              {items.isFetchingNextPage && <Spinner label="Loading more tracks" />}
-              {items.isFetchingNextPage ? 'Loading' : 'Load more'}
-            </Button>
-          </div>
-        )}
+        <LoadMore q={items} filtering={filtering} what="tracks" />
       </div>
       <ConfirmDialog
         open={!!removing}
