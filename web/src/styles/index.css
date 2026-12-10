@@ -173,6 +173,10 @@
 }
 
 @custom-variant standalone (@media (display-mode: standalone));
+/* Inside the mobile shell (tab bar instead of sidebar; AppShell sets data-shell from MOBILE_QUERY), which a width breakpoint cannot tell apart from the rail. */
+@custom-variant mobile-shell (&:where([data-shell='mobile'] *));
+/* A phone held sideways: little height to spare above the tab bar. */
+@custom-variant short-landscape (@media (orientation: landscape) and (max-height: 500px));
 
 @layer base {
   html {

@@ -66,15 +66,15 @@ export function Player({ np, canControl }: { np: NowPlaying; canControl: boolean
   const text = `${formatClock(shown)} of ${formatClock(duration)}`
 
   return (
-    <div className="grid gap-6 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] md:gap-8">
-      <Artwork src={track?.album?.image_url} alt={track?.album ? `Cover of ${track.album.name}` : 'Album cover'} className="w-full max-w-[min(22rem,32dvh)] justify-self-center rounded-lg md:max-w-none" iconClassName="size-1/4" />
-      <div className="flex min-w-0 flex-col justify-center gap-5">
+    <div className="grid gap-[clamp(0.75rem,2.5dvh,1.5rem)] md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] md:gap-8 mobile-shell:short-landscape:grid-cols-[auto_minmax(0,1fr)] mobile-shell:short-landscape:items-start mobile-shell:short-landscape:gap-4">
+      <Artwork src={track?.album?.image_url} alt={track?.album ? `Cover of ${track.album.name}` : 'Album cover'} className="w-full max-w-[min(22rem,24dvh)] justify-self-center rounded-lg md:max-w-none mobile-shell:max-w-[min(22rem,24dvh)] mobile-shell:short-landscape:w-[min(10rem,36dvh)] mobile-shell:short-landscape:max-w-none" iconClassName="size-1/4" />
+      <div className="flex min-w-0 flex-col justify-center gap-[clamp(0.5rem,2dvh,1.25rem)] md:gap-5 mobile-shell:short-landscape:gap-2">
         <div className="min-w-0">
           <p className="text-meta text-muted">{playing ? 'Playing' : 'Paused'}</p>
           <h2 className="mt-1 text-title break-words text-primary md:text-large-title">{track?.name ?? 'Unknown track'}</h2>
           <p className="mt-1 text-[15px] leading-6 break-words text-secondary">{track?.artist_names}</p>
-          {track?.album && <p className="text-[13px] leading-5 break-words text-muted">{track.album.name}</p>}
-          {contextLine && <p className="mt-2 text-meta font-normal text-muted">{contextLine}</p>}
+          {track?.album && <p className="text-[13px] leading-5 break-words text-muted mobile-shell:short-landscape:hidden">{track.album.name}</p>}
+          {contextLine && <p className="mt-2 text-meta font-normal text-muted mobile-shell:short-landscape:hidden">{contextLine}</p>}
         </div>
 
         <div>

@@ -70,6 +70,7 @@ e2e-install:
 	cd web && $(PNPM) exec playwright install chromium
 
 e2e: build
+	CGO_ENABLED=0 $(GO) build -trimpath -o bin/fakespotify ./cmd/fakespotify
 	cd web && $(PNPM) exec playwright test
 
 docker:
