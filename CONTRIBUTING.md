@@ -13,7 +13,7 @@
 ## Setup
 
 - Go 1.27.
-- Node 24 or newer with pnpm 11, for the web UI (`web/`).
+- Node 24 with pnpm 11, for the web UI (`web/`).
 - `make e2e-install` installs the Playwright Chromium browser for the end-to-end tests.
 
 ## Everyday commands
@@ -22,7 +22,7 @@
 |---|---|
 | `make build` | The web UI, then a static `bin/playhead`. |
 | `make build-go` | Only the binary, with the UI already in `internal/webui/dist`. |
-| `make check` | Everything CI runs for Go and the web UI, except the end-to-end tests. |
+| `make check` | The Go and web checks from CI's `go` and `web` jobs. CI also runs govulncheck, `pnpm audit`, the API-types drift check, the end-to-end tests and the docker build. |
 | `make test` | Go tests and web unit tests. |
 | `make e2e` | Playwright end-to-end tests. |
 | `make gen` | Regenerate the config examples, `api/openapi.yaml` and the web API types. |
