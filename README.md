@@ -1,24 +1,77 @@
-# PlayHead
+<p align="center">
+  <img src="site/public/logo.svg" alt="" width="72" height="72">
+</p>
 
-PlayHead keeps a long-term record of what one Spotify account plays, lets you and your AI assistants see, search and
-control Spotify, and publishes what happens as events.
+<h1 align="center">PlayHead</h1>
 
-- **Tracking.** Polls Spotify's playback state and records every play in SQLite: track, start, end, time actually
-  listened, device, context, whether it was skipped. Fills gaps from Spotify's recently-played list and imports the
-  extended streaming history export.
+<p align="center">
+  <strong>Every play, kept for years. Let your assistant help.</strong><br>
+  A long-term Spotify listening tracker: one Go binary on SQLite with an embedded web UI, statistics, an MCP server
+  that lets assistants see and control Spotify, and events for your own automations.
+</p>
+
+<p align="center">
+  <a href="https://aurimasniekis.github.io/go-playhead/">Documentation</a> ·
+  <a href="docs/guides/try-locally.md">Try it locally</a> ·
+  <a href="docs/guides/install.md">Install</a> ·
+  <a href="docs/guides/mcp.md">Connect an assistant</a> ·
+  <a href="#known-limits">Known limits</a>
+</p>
+
+<img src="site/public/screenshots/statistics.png" alt="Statistics for the last 90 days: totals for listening time, plays, tracks, artists and albums, and a bar chart of listening time per day">
+
+## What it does
+
+PlayHead follows one Spotify account and keeps what it plays, so you can look back at it years later.
+
+- **Tracking.** Polls Spotify's playback state and records every play in SQLite: track, start, end, the time actually
+  listened, device, where it was played from, and whether it was skipped. Gaps are filled from Spotify's recently
+  played list ([how it works](docs/guides/what-is-playhead.md)).
+- **Your whole history.** Import Spotify's extended streaming history export to reach back years. Plays PlayHead also
+  saw live are merged, and importing a file twice does nothing ([import](docs/guides/import.md)).
 - **Statistics.** Listening time, top tracks, artists, albums and playlists, a timeline, a weekday-by-hour heatmap,
-  streaks, discoveries, breakdowns by device and source.
-- **Control.** Play, pause, skip, seek, volume, shuffle, repeat, devices, queue, search, saved tracks, playlists.
-- **MCP server.** Every one of those is an MCP tool (`docs/reference/mcp-tools.md`). Agents connect with an API
-  token, or by signing in (OAuth 2.1) and being approved in the browser.
-- **Events.** Track started and finished, playback paused, resumed and stopped, device changed, published to Pulse
-  (NATS JetStream) through a transactional outbox (`docs/contracts/events.md`).
-- **Web UI.** Now playing with controls, history, statistics, search, playlists, settings; installable as a PWA.
+  streaks, discoveries and breakdowns by device and source, in your time zone ([statistics](docs/guides/statistics.md)).
+- **Control.** Play, pause, skip, seek, volume, shuffle, repeat, devices, the queue, search, saved tracks and
+  playlists, in the web UI and as tools ([web UI](docs/guides/web-ui.md)).
+- **MCP server.** Every operation that is not browser-only is an MCP tool, with the same permissions and audit log.
+  Assistants connect by signing in or with an API token ([MCP](docs/guides/mcp.md), [tool reference](docs/reference/mcp-tools.md)).
+- **Events.** Track started and finished, playback paused, resumed and stopped, and device changed are published to
+  Pulse (NATS JetStream) through a transactional outbox ([Pulse events](docs/guides/pulse.md),
+  [event contracts](docs/contracts/events.md)).
+- **Yours to run.** One static binary or container, a SQLite file and a key. Sign-in with a password and an
+  authenticator app, or OIDC; least-privilege API tokens; an audit log; metrics; online backup and restore
+  ([security](docs/guides/security.md), [backup](docs/guides/backup.md)).
 
-One Go binary, one SQLite file. One Spotify account per instance; users sign in with a password (optionally with
-TOTP) or through OIDC single sign-on.
+One instance tracks one Spotify account. The screenshots are the real web UI on the fake Spotify with an invented
+listening history; the phone pictures are a 390 px wide browser window, not an iPhone.
+
+| | |
+|---|---|
+| <img src="site/public/screenshots/now-playing.png" alt="Now playing with the seek bar, the transport buttons, a volume slider and the device picker"><br>**Now playing, with control** | <img src="site/public/screenshots/statistics-patterns.png" alt="Top music ranked by plays and a weekday-by-hour heatmap"><br>**Top music and when you listen** |
+| <img src="site/public/screenshots/history.png" alt="The History page: plays grouped by day with their sources"><br>**History, newest first** | <img src="site/public/screenshots/mcp.png" alt="The MCP screen with the server address and the token snippets"><br>**Connecting an assistant** |
+
+<p align="center">
+  <img src="site/public/screenshots/phone-now-playing.png" alt="Now playing in a phone-sized window" width="220">
+  <img src="site/public/screenshots/phone-statistics.png" alt="Statistics in a phone-sized window" width="220">
+</p>
+
+## Try it without Spotify
+
+[`cmd/fakespotify`](cmd/fakespotify/main.go) is a stand-in for Spotify with a few tracks that play in real time. Needs Go 1.27
+and pnpm 11 (Node 24 or newer).
+
+```sh
+make build                                         # the web UI and bin/playhead
+go run ./cmd/fakespotify -listen 127.0.0.1:9099    # in a second terminal
+```
+
+Then start PlayHead against it and connect under **Settings → Spotify**: [Try it locally](docs/guides/try-locally.md) has the
+settings. It has no artwork, so covers show a placeholder.
 
 ## Run it
+
+Release archives and container images (`ghcr.io/aurimasniekis/playhead`, `docker.io/aurimasniekis/playhead`) are built from
+version tags. From source:
 
 ```sh
 make build                      # builds the web UI and bin/playhead
@@ -29,89 +82,21 @@ bin/playhead admin bootstrap --username admin    # asks for a password
 bin/playhead serve
 ```
 
-Open the public URL, sign in, and connect Spotify under **Settings → Spotify**.
+Open the public URL, sign in, and connect Spotify under **Settings → Spotify**. Create the Spotify app and register the
+redirect URI `<http.public_url>/api/v1/spotify/callback` first ([Spotify app setup](docs/guides/spotify-app.md)). For
+anything beyond a loopback trial, use an HTTPS address behind a reverse proxy ([installation](docs/guides/install.md)).
 
-`playhead config env` lists every setting with its default; `playhead.example.yaml` and `.env.example` are the same
-list as files. Settings come from a YAML file (`--config`), the environment (`PLAYHEAD_…`) and `--set key=value`.
-Secrets are read from the environment or from a `*_file` setting only.
+`playhead config env` lists every setting with its default; [`playhead.example.yaml`](playhead.example.yaml) and
+[`.env.example`](.env.example) are the same list as files ([configuration](docs/guides/configuration.md)). Controlling
+playback needs Spotify Premium; tracking and statistics do not.
 
-### The Spotify app
+## Documentation
 
-Create an app at <https://developer.spotify.com/dashboard> with the Web API, and register the redirect URI
-`<http.public_url>/api/v1/spotify/callback`. Spotify accepts `https://…` or `http://127.0.0.1:<port>` there, not
-`http://localhost`; PlayHead refuses to start with a public URL Spotify would reject. Controlling playback needs
-Spotify Premium; tracking and statistics do not.
+The guides live in [`docs/guides/`](docs/guides/) and are published as a site at
+<https://aurimasniekis.github.io/go-playhead/>, together with the generated references (HTTP API, MCP tools, events,
+configuration keys). The site is built from [`site/`](site/) with VitePress; `make site` builds it.
 
-Spotify ends an authorisation 180 days after it was given. PlayHead then shows "Reconnect" under Settings → Spotify
-and stops polling until you do.
-
-### Without a Spotify account
-
-`cmd/fakespotify` is a stand-in for Spotify with a few tracks that play in real time:
-
-```sh
-go run ./cmd/fakespotify -listen 127.0.0.1:9099
-PLAYHEAD_SPOTIFY_CLIENT_ID=fake-client-id PLAYHEAD_SPOTIFY_CLIENT_SECRET=fake-client-secret \
-PLAYHEAD_SPOTIFY_ACCOUNTS_BASE_URL=http://127.0.0.1:9099 PLAYHEAD_SPOTIFY_API_BASE_URL=http://127.0.0.1:9099/v1 \
-PLAYHEAD_HTTP_PUBLIC_URL=http://127.0.0.1:8080 PLAYHEAD_AUTH_COOKIE_SECURE=false bin/playhead serve
-```
-
-It has no artwork: covers show the placeholder.
-
-### Single sign-on
-
-Set `auth.oidc.enabled`, `auth.oidc.issuer`, `auth.oidc.client_id` and `PLAYHEAD_AUTH_OIDC_CLIENT_SECRET`, and register
-`<http.public_url>/api/v1/auth/oidc/callback` with the provider. An identity signs in once it is linked to a user
-(Settings → Security), or at first sight with `auth.oidc.allow_provisioning`. With `auth.password_login: false` the
-sign-in page goes straight to the provider.
-
-### Events
-
-Set `events.pulse.enabled`, `events.pulse.url` and `events.pulse.creds_file` (a NATS `.creds` file allowed to publish
-`evt.playhead.>`). Events are written in the same transaction as the play they describe and delivered at least once.
-Imported and reconciled plays publish nothing: only what the tracker saw live does.
-
-## Connect an AI assistant
-
-The MCP endpoint is `<http.public_url>/api/v1/mcp` (streamable HTTP).
-
-- **By signing in.** Give the client only that address. It discovers the authorization server, opens your browser,
-  and you approve the permissions it may have. Approved apps are listed, and can be disconnected, under
-  **Settings → Connected apps**. An app can be given `playback.read`, `playback.control`, `library.read`,
-  `library.write` and `history.read`, never anything that administers PlayHead. A hosted client (one that runs on
-  someone else's server) can only reach PlayHead if the public URL is reachable from there over HTTPS.
-- **With an API token.** Create one under **Settings → API tokens** and send it as `Authorization: Bearer ph_…`.
-  For clients that only speak stdio: `PLAYHEAD_TOKEN=ph_… playhead mcp stdio --endpoint <http.public_url>`
-  (see `playhead mcp --help`).
-
-`mcp.oauth.enabled: false` leaves only tokens. `mcp.oauth.dynamic_registration: false` refuses clients that register
-themselves and leaves those identified by a client metadata document.
-
-## Import your history
-
-Request the **extended streaming history** from Spotify's privacy page (it takes days to weeks to arrive) and upload
-the zip, or its `Streaming_History_Audio_*.json` files, under **Settings → Import**. Rows that match a play PlayHead
-recorded itself (same track, start within a minute) are merged, not duplicated; importing the same file twice does
-nothing. IP addresses and user names in the export are never read into the database. The short "account data" export
-does not carry enough to import and is refused with a message.
-
-## Operations
-
-- `playhead backup <file>` writes a consistent snapshot while the server runs; `playhead restore <file>` puts it back
-  (server stopped). The key that seals the Spotify refresh token is written next to the backup as
-  `<file>.secret-key` unless `secrets.key` is set; without it a restored database must reconnect Spotify.
-- `/healthz`, `/readyz` and `/metrics` (Prometheus, `playhead_*`) are on `http.management_listen`.
-- `deploy/Dockerfile` builds a container that keeps its data in `/data`.
-
-## Development
-
-```sh
-make check      # vet, lint, race tests, typecheck, web tests
-make gen        # regenerate the OpenAPI document, the web client types and the example config
-```
-
-Tests run offline against `internal/spotifytest`. See `AGENTS.md` for the layout and the rules.
-
+<!-- #region known-limits -->
 ## Known limits
 
 Not verified:
@@ -140,3 +125,20 @@ By design or by Spotify's limits:
 - `playhead backup` does not include uploaded import files (`imports/` next to the database); the plays imported
   from them are in the database.
 - There is no demo data command; use `cmd/fakespotify`.
+<!-- #endregion known-limits -->
+
+## Development
+
+```sh
+make check      # vet, lint, race tests, typecheck, web tests, web build
+make gen        # regenerate the OpenAPI document, the web client types and the example config
+make site       # build the documentation site
+```
+
+Tests run offline against [`internal/spotifytest`](internal/spotifytest). See [AGENTS.md](AGENTS.md) for the layout and the
+rules, [CONTRIBUTING.md](CONTRIBUTING.md) for the short version, [CHANGELOG.md](CHANGELOG.md) for what changed and
+[SECURITY.md](SECURITY.md) to report a vulnerability.
+
+## License
+
+Apache-2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE).

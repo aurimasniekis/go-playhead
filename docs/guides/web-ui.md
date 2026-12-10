@@ -1,0 +1,58 @@
+# The web UI
+
+The web UI is part of the binary: open `http.public_url` in a browser and sign in. It is a React app with one dark
+theme. It works at phone width (390 px and up) and installs as an app on a phone or desktop.
+
+![The History page: plays grouped by day, each with its source and listening time](../../site/public/screenshots/history.png "History, with imported plays")
+
+## Screens
+
+The sidebar (a tab bar on a phone, with the rest under **More**) has these screens. A screen is hidden when your
+role lacks the permission it needs.
+
+| Screen | What it does |
+|---|---|
+| **Now playing** | The track playing now with artwork, a seek bar, previous, play or pause, next, shuffle and repeat, a volume slider and a device picker. **Next up** shows the queue and **Recently played** the latest plays. Controls need the `playback.control` permission, and Spotify Premium. |
+| **History** | Every play, newest first, grouped by day, with the time and how long it was listened to. Search by track, artist or album, and filter by source (live, recovered or imported). Open a play to see the device, where it was played from, how it started and ended, pauses and seeks, and to delete it (`history.write`). |
+| **Statistics** | Totals, a timeline, streaks, top tracks, artists, albums and playlists, a weekday-by-hour heatmap, devices and new music, for a period you choose ([Statistics](statistics.md)). |
+| **Search** | Search Spotify for tracks, albums, artists and playlists, with Spotify's filters such as `artist:"Nina Simone"`. Play a result, add a track to the queue or save it to your library. Spotify returns at most 10 results per type. |
+| **Playlists** | The playlists of the connected account and their tracks. Create a playlist, play it or one of its tracks, and remove tracks from it (`library.write`). Renaming a playlist and adding tracks are available through the API and MCP. |
+| **MCP** | Connect an assistant: the server address, ready-made snippets, a token dialog with presets, the tools and what assistants changed ([MCP](mcp.md)). |
+| **Settings** | **Profile** (your account, this device, install), **Security** (password, authenticator, sessions, single sign-on), **Spotify** ([Spotify app setup](spotify-app.md)), **Import** ([Import your history](import.md)), **API tokens**, **Connected apps** ([MCP](mcp.md)) and **Users** (administrators). |
+
+![Search results for a track, with play, add to queue and save buttons](../../site/public/screenshots/search.png "Search, with a result's actions")
+
+![The Spotify settings page with the connection and the tracker's health](../../site/public/screenshots/settings-spotify.png "Settings → Spotify")
+
+## Keyboard
+
+Press `?` for the list. Sequences are typed one key after the other:
+
+| Keys | Goes to |
+|---|---|
+| `g` `n` | Now playing |
+| `g` `h` | History |
+| `g` `t` | Statistics |
+| `/` | Search |
+| `g` `p` | Playlists |
+| `g` `s` | Settings |
+| `[` | Collapses or expands the sidebar (desktop) |
+
+## On a phone, and as an installed app
+
+Every screen works at 390 px wide. The sidebar becomes a tab bar with Now playing, History, Statistics, Search and
+**More**.
+
+<img src="../../site/public/screenshots/phone-now-playing.png" alt="Now playing in a phone-sized window with the tab bar below" title="Now playing at phone width" width="260">
+
+PlayHead can be installed from the browser's "Install app" menu, or on an iPhone by adding it to the home screen
+from Safari. **Settings → Profile** shows whether it is installed. The installed app opens full screen and, when the
+network is gone, still opens its shell; the data (playback, history, statistics) always comes from the server, and
+nothing under `/api` is cached. When a new version is available the app asks before it updates. The installed app
+on iOS has not been tried on a device ([Known limits](../../README.md#known-limits)).
+
+## Live updates
+
+While the app is open it keeps one connection to `/api/v1/watch` (Server-Sent Events) and refreshes what changed,
+for example a new play or an import that finished. The status at the bottom of the sidebar shows whether it is
+connected. Behind a reverse proxy the stream must not be buffered ([Installation](install.md#reverse-proxy)).
