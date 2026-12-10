@@ -6,6 +6,8 @@ generated from Conventional Commits by the release workflow.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-10
+
 ### Added
 
 - Web UI: a filter on Liked songs, on a playlist and on the list of playlists. Match words against the title, artists and
@@ -24,7 +26,6 @@ generated from Conventional Commits by the release workflow.
   "Could not load more" next to the button, which turns into "Try again". The whole-list read no longer counts a page you
   load by hand after it failed as one of its own (it was trimmed on leaving), and it starts from zero when a playlist
   screen stays open across another playlist.
-- Docs: tag-like text goes in backticks in the changelog and docs, because the site build compiles Markdown as Vue.
 - Web UI: a playlist row's accessible name is now its visible text (title, owner and track count). It was
   `Open playlist <name>`, which does not contain what is shown.
 - Web UI: the mini player now reads as separate from the page. It has a stronger top edge, a soft shadow and a progress line
@@ -98,6 +99,7 @@ the [README](README.md).
 - The release archives include the guides.
 - The release workflow pins GoReleaser to an exact version.
 
-[Unreleased]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/aurimasniekis/go-playhead/releases/tag/v0.1.0
