@@ -20,6 +20,11 @@ generated from Conventional Commits by the release workflow.
 
 ### Fixed
 
+- Web UI: when the next page of Liked songs, a playlist or the list of playlists fails to load by hand, the list now says
+  "Could not load more" next to the button, which turns into "Try again". The whole-list read no longer counts a page you
+  load by hand after it failed as one of its own (it was trimmed on leaving), and it starts from zero when a playlist
+  screen stays open across another playlist.
+- Docs: tag-like text goes in backticks in the changelog and docs, because the site build compiles Markdown as Vue.
 - Web UI: a playlist row's accessible name is now its visible text (title, owner and track count). It was
   `Open playlist <name>`, which does not contain what is shown.
 - Web UI: the mini player now reads as separate from the page. It has a stronger top edge, a soft shadow and a progress line

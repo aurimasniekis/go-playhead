@@ -83,10 +83,10 @@ export function useFirstPageOnLeave(key: QueryKey, auto: React.RefObject<number>
     () => () => {
       const keep = (qc.getQueryData<InfiniteData<unknown>>(JSON.parse(k) as QueryKey)?.pages.length ?? 1) - auto.current
       trimToPages(qc, JSON.parse(k) as QueryKey, keep)
+      auto.current = 0 // the screen may stay mounted for another key (a playlist id change)
     },
     [qc, k, auto],
-  )
-}
+  )}
 
 /** retryAfterMs reads how long Spotify wants PlayHead to wait from a 429 (1 to 60 s; 5 s when it does not say). */
 function retryAfterMs(err: ApiError): number {
@@ -117,6 +117,10 @@ export function useLoadAll(q: Pick<UseInfiniteQueryResult, 'hasNextPage' | 'isFe
     if (loaded !== was.current) fetching.current = false
     was.current = loaded
   }, [loaded])
+  React.useEffect(() => {
+    // A read that failed for good (not a 429 it waits out) delivers no page: a later hand "Load more" is not the read's.
+    if (isFetchNextPageError && !pausing) fetching.current = false
+  }, [isFetchNextPageError, pausing, error])
   React.useEffect(() => {
     if (!active || isPending || !hasNextPage || isFetchingNextPage || capped) return
     if (isFetchNextPageError && !pausing) return

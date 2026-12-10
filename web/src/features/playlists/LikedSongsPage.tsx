@@ -3,7 +3,7 @@ import { useInfiniteQuery } from '@tanstack/react-query'
 import { Heart, Play } from 'lucide-react'
 import { PageContainer, PageHeader } from '@/components/shell/PageHeader'
 import { Button, IconButton } from '@/components/ui/button'
-import { EmptyState, ErrorState, Skeleton, Spinner } from '@/components/ui/feedback'
+import { EmptyState, ErrorState, Skeleton } from '@/components/ui/feedback'
 import { usePlay } from '@/features/playback/commands'
 import { TrackList, TrackRow } from '@/features/playback/TrackRow'
 import { likedInfiniteQuery } from '@/lib/api/queries'
@@ -12,6 +12,7 @@ import { playableUrisFrom } from '@/lib/playback'
 import { can, useSession } from '@/lib/session'
 import { spotifyHint } from '@/lib/spotify'
 import { LibraryFilterBar } from './LibraryFilterBar'
+import { LoadMore } from './LoadMore'
 import { useFirstPageOnLeave, useTrackFilter } from './useLibraryFilter'
 
 /**
@@ -126,14 +127,7 @@ export function LikedSongsPage() {
             ))}
           </TrackList>
         )}
-        {q.hasNextPage && !filtering && (
-          <div className="flex justify-center">
-            <Button onClick={() => void q.fetchNextPage()} disabled={q.isFetchingNextPage}>
-              {q.isFetchingNextPage && <Spinner label="Loading more tracks" />}
-              {q.isFetchingNextPage ? 'Loading' : 'Load more'}
-            </Button>
-          </div>
-        )}
+        <LoadMore q={q} filtering={filtering} what="tracks" />
       </div>
     </PageContainer>
   )

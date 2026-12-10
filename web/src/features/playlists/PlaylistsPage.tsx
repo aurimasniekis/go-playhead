@@ -4,13 +4,14 @@ import { useInfiniteQuery } from '@tanstack/react-query'
 import { ListMusic, Plus } from 'lucide-react'
 import { PageContainer, PageHeader } from '@/components/shell/PageHeader'
 import { Button } from '@/components/ui/button'
-import { EmptyState, ErrorState, Skeleton, Spinner } from '@/components/ui/feedback'
+import { EmptyState, ErrorState, Skeleton } from '@/components/ui/feedback'
 import { TrackList, TrackRow } from '@/features/playback/TrackRow'
 import { playlistsInfiniteQuery } from '@/lib/api/queries'
 import { can, useSession } from '@/lib/session'
 import { filterPlaylists, MAX_FILTER_ENTRIES, ownerOptions } from '@/lib/library-filter'
 import { spotifyHint } from '@/lib/spotify'
 import { LibraryFilterBar } from './LibraryFilterBar'
+import { LoadMore } from './LoadMore'
 import { useFirstPageOnLeave, useLibrarySearch, useLoadAll } from './useLibraryFilter'
 import { NewPlaylistDialog } from './NewPlaylistDialog'
 
@@ -107,14 +108,7 @@ export function PlaylistsPage() {
             ))}
           </TrackList>
         )}
-        {q.hasNextPage && !filtering && (
-          <div className="flex justify-center">
-            <Button onClick={() => void q.fetchNextPage()} disabled={q.isFetchingNextPage}>
-              {q.isFetchingNextPage && <Spinner label="Loading more playlists" />}
-              {q.isFetchingNextPage ? 'Loading' : 'Load more'}
-            </Button>
-          </div>
-        )}
+        <LoadMore q={q} filtering={filtering} what="playlists" />
       </div>
       <NewPlaylistDialog open={creating} onOpenChange={setCreating} />
     </PageContainer>

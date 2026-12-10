@@ -19,7 +19,7 @@ import (
 // Kinds and actions. The column checks only the grammar (lowercase letters
 // and _, up to 32 characters).
 const (
-	KindPlayback = "playback" // the playback state changed (track, status, device)
+	KindPlayback = "playback" // the playback state changed (track, status, device, seek)
 	KindPlay     = "play"     // a play was opened, closed, merged or deleted
 	KindSpotify  = "spotify"  // the Spotify connection changed
 	KindTracker  = "tracker"  // the tracker was paused, resumed or changed health
