@@ -6,6 +6,12 @@ generated from Conventional Commits by the release workflow.
 
 ## [Unreleased]
 
+### Fixed
+
+- Web UI: the mini player now reads as separate from the page. It has a stronger top edge, a soft shadow and a progress line
+  inside the bar, its content lines up with the page column, and the page keeps a clear gap above it at the end of a long
+  list on desktop, tablet and phone.
+
 ## [0.1.1] - 2026-12-10
 
 ### Fixed

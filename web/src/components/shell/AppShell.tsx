@@ -35,7 +35,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         id="main"
         tabIndex={-1}
         className={cn('min-w-0 flex-1 outline-none', mobile && 'pt-[env(safe-area-inset-top)]')}
-        style={{ paddingBottom: mobile ? 'calc(var(--tabbar-height) + var(--miniplayer-height) + env(safe-area-inset-bottom) + 16px)' : 'calc(var(--miniplayer-height) + 48px)' }}
+        style={{ paddingBottom: mobile ? 'calc(var(--tabbar-height) + var(--miniplayer-height) + env(safe-area-inset-bottom) + 24px)' : 'calc(var(--miniplayer-height) + 64px)' }}
       >
         {children}
       </main>

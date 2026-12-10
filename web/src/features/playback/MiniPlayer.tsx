@@ -63,7 +63,7 @@ function BarBody({ np, canControl, mobile, sidebarWidth }: { np: NowPlaying; can
   return (
     <section
       aria-label="Mini player"
-      className={cn('fixed right-0 z-30 border-t border-subtle bg-sidebar/90 backdrop-blur-xl backdrop-saturate-150', mobile && 'left-0')}
+      className={cn('fixed right-0 z-30 border-t border-default bg-sidebar/95 shadow-bar backdrop-blur-xl backdrop-saturate-150', mobile && 'left-0')}
       style={{
         height: HEIGHT,
         bottom: mobile ? 'calc(var(--tabbar-height) + env(safe-area-inset-bottom))' : 0,
@@ -76,11 +76,11 @@ function BarBody({ np, canControl, mobile, sidebarWidth }: { np: NowPlaying; can
         aria-valuemin={0}
         aria-valuemax={Math.max(duration, 1)}
         aria-valuenow={Math.min(live, Math.max(duration, 1))}
-        className="absolute inset-x-0 top-0 h-0.5 bg-elevated-hover"
+        className="absolute inset-x-0 top-px h-[3px] bg-elevated-hover"
       >
         <div className="h-full bg-accent-solid" style={{ width: `${percent}%` }} />
       </div>
-      <div className="mx-auto flex h-full max-w-5xl items-center gap-2 px-3">
+      <div className="mx-auto flex h-full max-w-[1100px] items-center gap-2 px-4 pt-1 sm:px-6 lg:px-10">
         <Link to="/" className="flex min-w-0 flex-1 items-center gap-3 rounded-md py-1 outline-none focus-visible:ring-[3px] focus-visible:ring-accent/25">
           <Artwork src={track?.album?.image_url} alt="" className="size-11 shrink-0 rounded-sm" iconClassName="size-1/2" />
           <span className="min-w-0 flex-1">
