@@ -77,14 +77,14 @@ test('a seek on another client moves the mini player', async ({ page, context })
   await other.close()
 })
 
+/** The least room, in px, between the last item of a page and the top of the bar. */
+const MIN_GAP = 16
+
 /**
  * squeeze makes the viewport short enough that the page scrolls (the seeded
  * library has only four tracks), so the room reserved under the content
  * matters; without it the last row would end behind the bar.
  */
-/** The least room, in px, between the last item of a page and the top of the bar. */
-const MIN_GAP = 16
-
 async function squeeze(page: Page, height = 360) {
   const size = page.viewportSize()!
   await page.setViewportSize({ width: size.width, height })
@@ -104,7 +104,10 @@ test('the last row of a page stays clear of the mini player', async ({ page }) =
   expect(bar.y - (last.y + last.height), 'the last track ends a clear gap above the bar').toBeGreaterThanOrEqual(MIN_GAP)
   // The page's own bottom padding can hide a missing reservation, so check the shell's too: it must hold the bar.
   const reserved = await page.locator('main').evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom))
-  expect(reserved, 'the shell reserves the bar height and a gap under the content').toBeGreaterThanOrEqual(bar.height + MIN_GAP)
+  // On phones the same padding also clears the tab bar, so that height is part of what must be reserved.
+  const tabbar = isPhone(page) ? await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tabbar-height'))) : 0
+  if (isPhone(page)) expect(tabbar, 'the tab bar height is read from --tabbar-height').toBeGreaterThan(0)
+  expect(reserved, 'the shell reserves the tab bar, the bar and a gap under the content').toBeGreaterThanOrEqual(tabbar + bar.height + MIN_GAP)
 })
 
 for (const v of [
