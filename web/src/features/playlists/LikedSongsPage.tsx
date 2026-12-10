@@ -12,7 +12,7 @@ import { playableUrisFrom } from '@/lib/playback'
 import { can, useSession } from '@/lib/session'
 import { spotifyHint } from '@/lib/spotify'
 import { LibraryFilterBar } from './LibraryFilterBar'
-import { useTrackFilter } from './useLibraryFilter'
+import { useFirstPageOnLeave, useTrackFilter } from './useLibraryFilter'
 
 /**
  * LikedSongsPage: the saved tracks, newest first. Spotify has no context URI for
@@ -25,6 +25,7 @@ export function LikedSongsPage() {
   const canRead = can(session, 'library.read')
   const canControl = can(session, 'playback.control')
   const q = useInfiniteQuery({ ...likedInfiniteQuery, enabled: canRead })
+  useFirstPageOnLeave(likedInfiniteQuery.queryKey)
   const entries = React.useMemo(() => q.data?.pages.flatMap((p) => p.items) ?? [], [q.data])
   const total = q.data?.pages[0]?.total
   const { shown, filtering, read, bar } = useTrackFilter(q, entries, total)
@@ -109,10 +110,12 @@ export function LikedSongsPage() {
                 imageAlt={t.album?.name ?? ''}
                 title={t.name}
                 subtitle={[t.artist_names, t.album?.name].filter(Boolean).join(' · ')}
+                // A phone narrower than 360 px has no room for the time and the date beside the buttons: the title and artist come first.
+                metaClassName="max-[359px]:hidden"
                 meta={
                   <>
                     <span className="block">{formatClock(t.duration_ms)}</span>
-                    {t.added_at && <span className="block">Liked {formatDate(t.added_at)}</span>}
+                    {t.added_at && <span className="block max-[429px]:hidden">Liked {formatDate(t.added_at)}</span>}
                   </>
                 }
                 actions={

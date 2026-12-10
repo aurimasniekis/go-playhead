@@ -29,6 +29,8 @@ interface LibraryFilterBarProps {
   count: React.ReactNode
   /** Pages are still being read for the filter. */
   progress?: { loaded: number; total: number } | undefined
+  /** The running tally shown while `progress` is set; it is not announced, only the final `count` is. */
+  partial?: React.ReactNode
   /** A note under the count, such as the cap or a failed page. */
   note?: React.ReactNode
 }
@@ -38,7 +40,7 @@ interface LibraryFilterBarProps {
  * line with its Clear filters button and the progress of reading the rest of
  * the list. The selects are native, which phones open as their own picker.
  */
-export function LibraryFilterBar({ label, placeholder, text, onText, inputRef, selects = [], filtering, onClear, count, progress, note }: LibraryFilterBarProps) {
+export function LibraryFilterBar({ label, placeholder, text, onText, inputRef, selects = [], filtering, onClear, count, progress, partial, note }: LibraryFilterBarProps) {
   return (
     <div className="flex flex-col gap-3">
       <form role="search" aria-label={label} onSubmit={(e) => e.preventDefault()} className="relative">
@@ -66,9 +68,11 @@ export function LibraryFilterBar({ label, placeholder, text, onText, inputRef, s
       )}
       {(filtering || progress) && (
         <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          {/* The one live region: empty while pages are read (the progress bar carries that), then the final count is announced once. */}
           <p role="status" className="text-[13px] text-secondary tabular">
-            {count}
+            {progress ? '' : count}
           </p>
+          {progress && <p className="text-[13px] text-secondary tabular">{partial}</p>}
           {filtering && (
             <Button variant="ghost" size="sm" onClick={onClear} className="pointer-coarse:h-9">
               Clear filters

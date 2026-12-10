@@ -8,10 +8,10 @@ import { EmptyState, ErrorState, Skeleton, Spinner } from '@/components/ui/feedb
 import { TrackList, TrackRow } from '@/features/playback/TrackRow'
 import { playlistsInfiniteQuery } from '@/lib/api/queries'
 import { can, useSession } from '@/lib/session'
-import { filterPlaylists, ownerOptions } from '@/lib/library-filter'
+import { filterPlaylists, MAX_FILTER_ENTRIES, ownerOptions } from '@/lib/library-filter'
 import { spotifyHint } from '@/lib/spotify'
 import { LibraryFilterBar } from './LibraryFilterBar'
-import { useLibrarySearch, useLoadAll } from './useLibraryFilter'
+import { useFirstPageOnLeave, useLibrarySearch, useLoadAll } from './useLibraryFilter'
 import { NewPlaylistDialog } from './NewPlaylistDialog'
 
 /** PlaylistsPage: the account's playlists. The filter (name or owner, plus an owner select; kept in the URL) covers all of them, reading every page while it is set. */
@@ -27,13 +27,17 @@ export function PlaylistsPage() {
   const ls = useLibrarySearch()
   const owner = ls.search.owner ?? ''
   const filtering = ls.text.trim() !== '' || owner !== ''
-  const read = useLoadAll(q, items.length, filtering)
+  useFirstPageOnLeave(playlistsInfiniteQuery.queryKey)
+  // The whole-list read starts from the text the URL holds (after the typing pause); until then Play-like actions have nothing to wait for, but the tally says it is still reading.
+  const reading = ls.committed.trim() !== '' || owner !== ''
+  const r = useLoadAll(q, items.length, reading)
+  const read = { ...r, loading: r.loading || (filtering && !reading && !!q.hasNextPage && items.length < MAX_FILTER_ENTRIES) }
   const shown = React.useMemo(() => filterPlaylists(items, ls.text, owner), [items, ls.text, owner])
   const owners = React.useMemo(() => ownerOptions(items), [items])
   const of = total ?? items.length
-  const count = read.loading
-    ? `${shown.length} ${shown.length === 1 ? 'match' : 'matches'} so far`
-    : read.capped
+  const noun = shown.length === 1 ? 'match' : 'matches'
+  const partial = `${shown.length} ${noun} so far${read.paused ? '; Spotify asked to slow down, continuing shortly' : ''}`
+  const count = read.capped
       ? `${shown.length} ${shown.length === 1 ? 'match' : 'matches'} in the first ${items.length.toLocaleString('en-GB')} of ${of.toLocaleString('en-GB')} playlists`
       : `${shown.length} of ${of} ${of === 1 ? 'playlist' : 'playlists'}`
 
@@ -72,6 +76,7 @@ export function PlaylistsPage() {
             onClear={ls.clear}
             count={count}
             progress={read.loading ? { loaded: items.length, total: of } : undefined}
+            partial={partial}
             note={read.capped ? 'Only the first part of a very large library is searched.' : undefined}
             selects={owners.length > 1 ? [{ label: 'Owner', all: 'All owners', value: owner, options: owners, onChange: (v) => ls.set({ owner: v || undefined }) }] : []}
           />

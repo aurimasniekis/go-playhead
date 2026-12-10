@@ -34,10 +34,16 @@ Liked songs, a playlist and the list of playlists have a filter box above the li
 - The filter is kept in the address (`?q=`, `artist=`, `album=`, `owner=`), so a reload, the back button and a bookmarked link keep it. Press `/` on these screens to focus the box.
 
 Spotify serves 50 items at a time and cannot search a library, so the filter covers the *whole* list by reading the
-pages you have not opened yet, one request after another, while a filter is set. A progress bar shows how far it is and
-Play waits until it is done. Pages already read stay loaded, so a second filter is instant. The reading stops after
-5,000 entries (100 requests), and the screen then says that only the first part is searched. If Spotify refuses a
-page, the filter shows what it has and offers **Try again**.
+pages you have not opened yet, one request after another, while a filter is set. The reading starts when you pause
+typing (not on the first key) and leaves about 150 ms between two requests, so a long read does not crowd the
+tracker's own calls to Spotify. A progress bar shows how far it is, the count line announces the result once when it is
+over, and Play waits until then. Pages already read stay loaded for the rest of your visit, so a second filter on the
+same screen is instant; when you leave, or remove a track from a playlist, only the first page is kept, so coming back
+reads one page, and a filter that is still set reads the rest again, paced. The reading stops after 2,000 entries (40
+requests), and the screen then says that only the first part is searched. When Spotify says it is rate limiting
+PlayHead, the reading waits for the time it asks for and goes on by itself; if a page still fails, or fails for another
+reason, the filter shows what it has and offers **Try again**. On a phone the date is left out of a track row, and
+below 360 px the duration too, so the title and artist stay readable.
 
 ### The mini player
 

@@ -51,6 +51,7 @@ test('Liked songs: search, artist filter and play-filtered cover the whole libra
   // Clearing brings the unfiltered list back.
   await page.goto('/liked?q=garden&artist=Blue+Harbor')
   await expect(list).toHaveCount(2)
+  await expect(page.getByText('2 of 130 tracks')).toBeVisible() // the read is over; clearing earlier would stop it
   await page.getByRole('button', { name: 'Clear filters' }).click()
   await expect(box).toHaveValue('')
   await expect(list).toHaveCount(130) // the pages read for the filter stay loaded
@@ -146,6 +147,7 @@ for (const v of [
     await page.goto('/liked?q=garden')
     const list = tracksIn(page, 'Liked songs')
     await expect(list).toHaveCount(10)
+    await expect(page.getByText('10 of 130 tracks')).toBeVisible() // the whole-list read is over
     const mini = page.getByRole('region', { name: 'Mini player' })
     await expect(mini).toBeVisible()
     await expectNoPageScroll(page)
@@ -161,5 +163,12 @@ for (const v of [
     const bar = (await mini.boundingBox())!
     expect(bar.y - (last.y + last.height)).toBeGreaterThanOrEqual(16)
     await expectAccessible(page)
+    // Title and artist keep room beside the duration and the buttons (the date is dropped on a phone, the duration too below 360 px).
+    for (const path of ['/liked?q=garden', '/playlists/big?q=garden']) {
+      await page.goto(path)
+      await expect(page.getByText('10 of 130 tracks')).toBeVisible()
+      const title = (await page.getByRole('listitem').filter({ hasText: 'Garden' }).first().locator('span.truncate').first().boundingBox())!
+      expect(title.width, `title width on ${path}`).toBeGreaterThanOrEqual(100)
+    }
   })
 }

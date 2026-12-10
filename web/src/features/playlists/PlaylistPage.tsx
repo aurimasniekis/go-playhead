@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ListMusic, Play, Trash2 } from 'lucide-react'
 import { PageContainer, PageHeader } from '@/components/shell/PageHeader'
 import { Button, IconButton } from '@/components/ui/button'
@@ -14,10 +14,11 @@ import type { PlaylistEntry } from '@/lib/api/types'
 import { formatClock, formatDate } from '@/lib/format'
 import { usePlayHeadMutation } from '@/lib/mutation'
 import { can, useSession } from '@/lib/session'
+import { trimToFirstPage } from '@/lib/library-pages'
 import { playableUris } from '@/lib/playback'
 import { commandError, spotifyHint } from '@/lib/spotify'
 import { LibraryFilterBar } from './LibraryFilterBar'
-import { useTrackFilter } from './useLibraryFilter'
+import { useFirstPageOnLeave, useTrackFilter } from './useLibraryFilter'
 
 /**
  * PlaylistPage: one playlist. The filter (words, artist, album; kept in the URL) covers the whole playlist, reading every
@@ -29,8 +30,10 @@ export function PlaylistPage({ id }: { id: string }) {
   const canRead = can(session, 'library.read')
   const canWrite = can(session, 'library.write')
   const canControl = can(session, 'playback.control')
+  const qc = useQueryClient()
   const meta = useQuery({ ...playlistQuery(id), enabled: canRead })
   const items = useInfiniteQuery({ ...playlistItemsInfiniteQuery(id), enabled: canRead })
+  useFirstPageOnLeave(playlistItemsInfiniteQuery(id).queryKey)
   const entries = React.useMemo(() => items.data?.pages.flatMap((p) => p.items) ?? [], [items.data])
   const total = items.data?.pages[0]?.total ?? meta.data?.total
   const { shown, filtering, read, bar } = useTrackFilter(items, entries, total)
@@ -38,7 +41,13 @@ export function PlaylistPage({ id }: { id: string }) {
   const waiting = play.isPending || read.loading
   const [removing, setRemoving] = React.useState<PlaylistEntry>()
   const remove = usePlayHeadMutation({
-    mutationFn: (uri: string) => api(`/playlists/${encodeURIComponent(id)}/items/remove`, { method: 'POST', body: { uris: [uri] } }),
+    mutationFn: async (uri: string) => {
+      const res = await api(`/playlists/${encodeURIComponent(id)}/items/remove`, { method: 'POST', body: { uris: [uri] } })
+      // The tracks after the removed one moved up, so every loaded page is out of date. Dropping all but the first page
+      // makes the invalidation below read one page, not all of them again (a filter then reads the rest, paced).
+      trimToFirstPage(qc, playlistItemsInfiniteQuery(id).queryKey)
+      return res
+    },
     errorMessage: commandError,
     invalidate: [qk.playlists],
     success: 'Track removed from the playlist.',
@@ -106,10 +115,12 @@ export function PlaylistPage({ id }: { id: string }) {
                 imageAlt={t.album?.name ?? ''}
                 title={t.name}
                 subtitle={[t.artist_names, t.album?.name].filter(Boolean).join(' · ')}
+                // A phone narrower than 360 px has no room for the time and the date beside the buttons: the title and artist come first.
+                metaClassName="max-[359px]:hidden"
                 meta={
                   <>
                     <span className="block">{formatClock(t.duration_ms)}</span>
-                    {t.added_at && <span className="block">Added {formatDate(t.added_at)}</span>}
+                    {t.added_at && <span className="block max-[429px]:hidden">Added {formatDate(t.added_at)}</span>}
                   </>
                 }
                 actions={

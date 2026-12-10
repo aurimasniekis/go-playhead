@@ -1,9 +1,11 @@
 import * as React from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import type { UseInfiniteQueryResult } from '@tanstack/react-query'
+import { useQueryClient, type QueryKey, type UseInfiniteQueryResult } from '@tanstack/react-query'
+import { ApiError } from '@/lib/api/client'
+import { trimToFirstPage } from '@/lib/library-pages'
 import { useDebouncedCallback } from '@/lib/debounce'
 import type { PlaylistEntry } from '@/lib/api/types'
-import { albumOptions, artistOptions, filterEntries, isFiltering, MAX_FILTER_ENTRIES, type LibrarySearch } from '@/lib/library-filter'
+import { albumOptions, artistOptions, filterEntries, isFiltering, MAX_FILTER_ENTRIES, MAX_RATE_LIMIT_RETRIES, PAGE_GAP_MS, type LibrarySearch } from '@/lib/library-filter'
 import { useShortcut } from '@/lib/shortcuts'
 
 const URL_DELAY_MS = 250
@@ -64,27 +66,63 @@ export function useLibrarySearch() {
   React.useEffect(() => setReady(true), [])
   useShortcut('/', () => inputRef.current?.focus(), { description: 'Filter this list', scope: 'General', hidden: true }, ready)
 
-  return { text, setText, search, set, clear, inputRef }
+  // `committed` is the text the URL holds: what the whole-list read starts from, so typing does not fire a request per keystroke.
+  return { text, committed: urlQ, setText, search, set, clear, inputRef }
+}
+
+/**
+ * useFirstPageOnLeave trims an infinite query to its first page when the screen goes away (or the key changes).
+ * A filter leaves dozens of pages loaded; without this the next visit, once stale, would read every one of them again.
+ */
+export function useFirstPageOnLeave(key: QueryKey) {
+  const qc = useQueryClient()
+  const k = JSON.stringify(key)
+  React.useEffect(() => () => trimToFirstPage(qc, JSON.parse(k) as QueryKey), [qc, k])
+}
+
+/** retryAfterMs reads how long Spotify wants PlayHead to wait from a 429 (1 to 60 s; 5 s when it does not say). */
+function retryAfterMs(err: ApiError): number {
+  const secs = (err.details as { retry_after_seconds?: number } | undefined)?.retry_after_seconds
+  return Math.min(60, Math.max(1, typeof secs === 'number' ? secs : 5)) * 1000
 }
 
 /**
  * useLoadAll reads the remaining pages of an infinite query, one request at a
- * time, while `active` (a filter is set), up to MAX_FILTER_ENTRIES entries. It
- * stops on an error and starts again on `retry`.
+ * time and PAGE_GAP_MS apart, while `active` (a filter is set), up to
+ * MAX_FILTER_ENTRIES entries. A 429 pauses it for the Retry-After and goes on by
+ * itself (a few times); any other error stops it until `retry`.
  */
-export function useLoadAll(q: Pick<UseInfiniteQueryResult, 'hasNextPage' | 'isFetchingNextPage' | 'isFetchNextPageError' | 'isPending' | 'fetchNextPage'>, loaded: number, active: boolean) {
+export function useLoadAll(q: Pick<UseInfiniteQueryResult, 'hasNextPage' | 'isFetchingNextPage' | 'isFetchNextPageError' | 'isPending' | 'fetchNextPage' | 'error'>, loaded: number, active: boolean) {
   const capped = loaded >= MAX_FILTER_ENTRIES
-  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, isPending, fetchNextPage } = q
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, isPending, fetchNextPage, error } = q
+  const tries = React.useRef(0)
+  const rateLimited = isFetchNextPageError && error instanceof ApiError && error.status === 429
+  const pausing = rateLimited && tries.current < MAX_RATE_LIMIT_RETRIES
+  const delay = pausing ? retryAfterMs(error) : PAGE_GAP_MS
   React.useEffect(() => {
-    if (active && !isPending && hasNextPage && !isFetchingNextPage && !isFetchNextPageError && !capped) void fetchNextPage()
-  }, [active, isPending, hasNextPage, isFetchingNextPage, isFetchNextPageError, capped, loaded, fetchNextPage])
+    tries.current = 0 // a page arrived: the rate limit let go
+  }, [loaded])
+  React.useEffect(() => {
+    if (!active || isPending || !hasNextPage || isFetchingNextPage || capped) return
+    if (isFetchNextPageError && !pausing) return
+    const t = setTimeout(() => {
+      if (pausing) tries.current += 1
+      void fetchNextPage()
+    }, delay)
+    return () => clearTimeout(t)
+  }, [active, isPending, hasNextPage, isFetchingNextPage, isFetchNextPageError, pausing, delay, capped, loaded, fetchNextPage])
   return {
     /** Still reading pages for the filter. */
-    loading: active && hasNextPage && !capped && !isFetchNextPageError,
+    loading: active && hasNextPage && !capped && (!isFetchNextPageError || pausing),
+    /** Waiting out a Spotify rate limit before the next page. */
+    paused: active && hasNextPage && pausing,
     /** Stopped at the cap with more left on Spotify. */
     capped: active && hasNextPage && capped,
-    failed: active && hasNextPage && isFetchNextPageError,
-    retry: () => void fetchNextPage(),
+    failed: active && hasNextPage && isFetchNextPageError && !pausing,
+    retry: () => {
+      tries.current = 0
+      void fetchNextPage()
+    },
   }
 }
 
@@ -101,7 +139,11 @@ export function useTrackFilter(pages: Pages, entries: PlaylistEntry[], total: nu
   const artist = ls.search.artist ?? ''
   const album = ls.search.album ?? ''
   const filtering = isFiltering({ q: ls.text, artist, album })
-  const read = useLoadAll(pages, entries.length, filtering)
+  // The whole-list read starts from the text the URL holds (after the typing pause), not the first keystroke; until then
+  // the list is not complete, so Play waits.
+  const reading = isFiltering({ q: ls.committed, artist, album })
+  const r = useLoadAll(pages, entries.length, reading)
+  const read = { ...r, loading: r.loading || (filtering && !reading && !!pages.hasNextPage && entries.length < MAX_FILTER_ENTRIES) }
   const shown = React.useMemo(() => filterEntries(entries, { q: ls.text, artist, album }), [entries, ls.text, artist, album])
   // The artist select offers the artists of the tracks the words leave; the album select only the chosen artist's albums.
   // The artist is not narrowed by the album, so it can always be changed (which drops the album).
@@ -109,9 +151,9 @@ export function useTrackFilter(pages: Pages, entries: PlaylistEntry[], total: nu
   const albums = React.useMemo(() => albumOptions(filterEntries(entries, { q: ls.text, artist, album: '' })), [entries, ls.text, artist])
   const of = total ?? entries.length
 
+  const noun = (n: number) => (n === 1 ? 'match' : 'matches')
   let count: React.ReactNode = `${shown.length} of ${of} ${of === 1 ? 'track' : 'tracks'}`
-  if (read.loading) count = `${shown.length} ${shown.length === 1 ? 'match' : 'matches'} so far`
-  else if (read.capped) count = `${shown.length} ${shown.length === 1 ? 'match' : 'matches'} in the first ${entries.length.toLocaleString('en-GB')} of ${of.toLocaleString('en-GB')} tracks`
+  if (read.capped) count = `${shown.length} ${noun(shown.length)} in the first ${entries.length.toLocaleString('en-GB')} of ${of.toLocaleString('en-GB')} tracks`
 
   const bar = {
     text: ls.text,
@@ -121,6 +163,7 @@ export function useTrackFilter(pages: Pages, entries: PlaylistEntry[], total: nu
     onClear: ls.clear,
     count,
     progress: read.loading ? { loaded: entries.length, total: of } : undefined,
+    partial: `${shown.length} ${noun(shown.length)} so far${read.paused ? '; Spotify asked to slow down, continuing shortly' : ''}`,
     selects: [
       { label: 'Artist', all: 'All artists', value: artist, options: artists, onChange: (v: string) => ls.set({ artist: v || undefined, album: undefined }) },
       { label: 'Album', all: 'All albums', value: album, options: albums, onChange: (v: string) => ls.set({ album: v || undefined }) },

@@ -1,7 +1,16 @@
 import type { PlaylistEntry, PlaylistHit } from '@/lib/api/types'
 
-/** The most entries read to filter a list; Spotify serves 50 per request, so this is at most 100 requests. */
-export const MAX_FILTER_ENTRIES = 5_000
+/**
+ * The most entries read to filter a list; Spotify serves 50 per request, so this is at most 40 requests. A library
+ * that fits is read in about six seconds at PAGE_GAP_MS; beyond it the screen says only the first part is searched.
+ */
+export const MAX_FILTER_ENTRIES = 2_000
+
+/** Pause between two page reads for a filter, so a long read does not burst against the shared Spotify rate limit. */
+export const PAGE_GAP_MS = 150
+
+/** How often a rate-limited read waits and tries again by itself before it hands the choice to the user. */
+export const MAX_RATE_LIMIT_RETRIES = 3
 
 /** What the filter box and the selects hold; empty strings mean "no filter". */
 export interface LibraryFilter {
