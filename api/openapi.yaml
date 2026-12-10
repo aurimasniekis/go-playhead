@@ -1,0 +1,4670 @@
+components:
+  schemas:
+    AlbumDetail:
+      additionalProperties: false
+      properties:
+        artist_names:
+          type: string
+        id:
+          type: string
+        image_url:
+          description: Cover art, largest size.
+          type: string
+        image_url_small:
+          description: Cover art, smallest size.
+          type: string
+        kind:
+          enum:
+            - album
+            - single
+            - compilation
+            - show
+          type: string
+        name:
+          type: string
+        release_date:
+          type: string
+        total_tracks:
+          format: int64
+          type: integer
+        totals:
+          $ref: "#/components/schemas/Totals"
+        tracks:
+          description: The album's tracks PlayHead knows, most played first (at most 100).
+          items:
+            $ref: "#/components/schemas/TrackCount"
+          type: array
+        uri:
+          description: Spotify URI.
+          type: string
+      required:
+        - artist_names
+        - totals
+        - tracks
+        - id
+        - uri
+        - kind
+        - name
+      type: object
+    AlbumHit:
+      additionalProperties: false
+      properties:
+        artist_names:
+          type: string
+        image_url:
+          type: string
+        kind:
+          type: string
+        name:
+          type: string
+        release_date:
+          type: string
+        uri:
+          type: string
+      required:
+        - uri
+        - name
+        - artist_names
+      type: object
+    AlbumRef:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        image_url:
+          description: Cover art, largest size.
+          type: string
+        image_url_small:
+          description: Cover art, smallest size.
+          type: string
+        kind:
+          enum:
+            - album
+            - single
+            - compilation
+            - show
+          type: string
+        name:
+          type: string
+        release_date:
+          type: string
+        uri:
+          description: Spotify URI.
+          type: string
+      required:
+        - id
+        - uri
+        - kind
+        - name
+      type: object
+    ArtistDetail:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        image_url:
+          type: string
+        name:
+          type: string
+        totals:
+          $ref: "#/components/schemas/Totals"
+        tracks:
+          description: The artist's tracks that were played, most played first (at most 100).
+          items:
+            $ref: "#/components/schemas/TrackCount"
+          type: array
+        uri:
+          description: Spotify URI.
+          type: string
+      required:
+        - id
+        - uri
+        - name
+        - totals
+        - tracks
+      type: object
+    ArtistHit:
+      additionalProperties: false
+      properties:
+        genres:
+          items:
+            type: string
+          type: array
+        image_url:
+          type: string
+        name:
+          type: string
+        uri:
+          type: string
+      required:
+        - uri
+        - name
+      type: object
+    ArtistRef:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        uri:
+          description: Spotify URI.
+          type: string
+      required:
+        - id
+        - uri
+        - name
+      type: object
+    AuditEntry:
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+        actor_id:
+          type: string
+        actor_kind:
+          type: string
+        at:
+          format: date-time
+          type: string
+        details: {}
+        id:
+          type: string
+        interactive_skipped:
+          description: True for API-token calls, which skip 2FA and re-authentication.
+          type: boolean
+        ip:
+          type: string
+        outcome:
+          type: string
+        request_id:
+          type: string
+        target_id:
+          type: string
+        target_kind:
+          type: string
+        token_id:
+          type: string
+        via:
+          enum:
+            - http
+            - mcp
+            - cli
+            - system
+          type: string
+      required:
+        - id
+        - at
+        - actor_id
+        - actor_kind
+        - via
+        - action
+        - outcome
+        - interactive_skipped
+        - details
+      type: object
+    AuthConfig:
+      additionalProperties: false
+      properties:
+        break_glass:
+          description: Password sign-in is temporarily re-enabled for one administrator.
+          type: boolean
+        oidc_display_name:
+          type: string
+        oidc_enabled:
+          type: boolean
+        password_login:
+          type: boolean
+        password_min_bytes:
+          format: int64
+          type: integer
+        require_totp:
+          type: boolean
+      required:
+        - password_login
+        - oidc_enabled
+        - require_totp
+        - break_glass
+        - password_min_bytes
+      type: object
+    Batch:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        error:
+          type: string
+        filename:
+          type: string
+        finished_at:
+          format: date-time
+          type: string
+        first_at:
+          description: Earliest stream in the export.
+          format: date-time
+          type: string
+        id:
+          type: string
+        last_at:
+          description: Latest stream in the export.
+          format: date-time
+          type: string
+        revision:
+          format: int64
+          type: integer
+        rows_done:
+          description: Rows handled so far.
+          format: int64
+          type: integer
+        rows_duplicate:
+          description: Rows already imported before.
+          format: int64
+          type: integer
+        rows_inserted:
+          description: New plays.
+          format: int64
+          type: integer
+        rows_merged:
+          description: Rows that matched a play PlayHead had already recorded.
+          format: int64
+          type: integer
+        rows_skipped:
+          description: Rows without a track, shorter than a second, or from a private session.
+          format: int64
+          type: integer
+        rows_total:
+          format: int64
+          type: integer
+        size_bytes:
+          format: int64
+          type: integer
+        started_at:
+          format: date-time
+          type: string
+        status:
+          enum:
+            - queued
+            - running
+            - done
+            - failed
+            - cancelled
+          type: string
+      required:
+        - id
+        - filename
+        - size_bytes
+        - status
+        - rows_total
+        - rows_done
+        - rows_inserted
+        - rows_merged
+        - rows_duplicate
+        - rows_skipped
+        - created_at
+        - revision
+      type: object
+    Breakdown:
+      additionalProperties: false
+      properties:
+        by:
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/Part"
+          type: array
+        range:
+          $ref: "#/components/schemas/RangeOut"
+      required:
+        - range
+        - by
+        - items
+      type: object
+    Bucket:
+      additionalProperties: false
+      properties:
+        listened_ms:
+          format: int64
+          type: integer
+        plays:
+          format: int64
+          type: integer
+        start:
+          description: First day of the bucket, YYYY-MM-DD in the statistics timezone.
+          type: string
+      required:
+        - start
+        - plays
+        - listened_ms
+      type: object
+    Cell:
+      additionalProperties: false
+      properties:
+        hour:
+          description: 0 to 23, in the statistics timezone.
+          format: int64
+          type: integer
+        listened_ms:
+          format: int64
+          type: integer
+        plays:
+          format: int64
+          type: integer
+        weekday:
+          description: 0 Monday to 6 Sunday.
+          format: int64
+          type: integer
+      required:
+        - weekday
+        - hour
+        - plays
+        - listened_ms
+      type: object
+    Check-savedResponse:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Saved"
+          type: array
+      required:
+        - items
+      type: object
+    CodeInBody:
+      additionalProperties: false
+      properties:
+        code:
+          description: 6-digit authenticator code or a recovery code.
+          maxLength: 32
+          minLength: 6
+          type: string
+      required:
+        - code
+      type: object
+    CodesOutBody:
+      additionalProperties: false
+      properties:
+        recovery_codes:
+          description: Shown once. Each code signs you in once if you lose your authenticator.
+          items:
+            type: string
+          type: array
+      required:
+        - recovery_codes
+      type: object
+    Connection:
+      additionalProperties: false
+      properties:
+        authorized_at:
+          format: date-time
+          type: string
+        connected_by:
+          description: Username of the administrator who connected the account.
+          type: string
+        display_name:
+          type: string
+        expires_at:
+          description: When Spotify stops accepting the saved authorisation (180 days after it was given). Connect again before then.
+          format: date-time
+          type: string
+        last_error:
+          type: string
+        missing_scopes:
+          description: Scopes PlayHead asks for that were not granted; the features that need them do not work.
+          items:
+            type: string
+          type: array
+        redirect_uri:
+          description: The redirect URI to register in the Spotify developer dashboard.
+          type: string
+        revision:
+          format: int64
+          type: integer
+        scopes:
+          description: Scopes Spotify granted.
+          items:
+            type: string
+          type: array
+        spotify_user_id:
+          type: string
+        status:
+          enum:
+            - not_configured
+            - disconnected
+            - connected
+            - reauth_required
+          type: string
+      required:
+        - status
+        - scopes
+        - missing_scopes
+        - redirect_uri
+        - revision
+      type: object
+    Context:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        name:
+          description: Empty until PlayHead has looked the name up.
+          type: string
+        type:
+          enum:
+            - playlist
+            - album
+            - artist
+            - show
+            - collection
+            - other
+          type: string
+        uri:
+          description: Spotify URI.
+          type: string
+      required:
+        - id
+        - uri
+        - type
+      type: object
+    CreateInBody:
+      additionalProperties: false
+      properties:
+        expires_at:
+          description: Optional expiry. Tokens do not expire by default.
+          format: date-time
+          type: string
+        grants:
+          description: Permissions for the token; at most your own. Omit with root=true.
+          items:
+            type: string
+          type: array
+        name:
+          maxLength: 100
+          minLength: 1
+          type: string
+        root:
+          description: Create a root token with every administrative permission. It can manage users, tokens and all data; treat it like a password.
+          type: boolean
+      required:
+        - name
+      type: object
+    CreateInBody1:
+      additionalProperties: false
+      properties:
+        display_name:
+          maxLength: 120
+          type: string
+        password:
+          description: Initial password. Omit for single sign-on only users. Never returned.
+          maxLength: 1024
+          type: string
+        role:
+          enum:
+            - admin
+            - member
+          type: string
+        username:
+          maxLength: 64
+          minLength: 2
+          type: string
+      required:
+        - username
+        - role
+      type: object
+    CreatePlaylistInBody:
+      additionalProperties: false
+      properties:
+        description:
+          maxLength: 300
+          type: string
+        name:
+          maxLength: 100
+          minLength: 1
+          type: string
+        public:
+          description: "Default false: a private playlist."
+          type: boolean
+        uris:
+          description: Tracks or episodes to put in it.
+          items:
+            type: string
+          maxItems: 100
+          type: array
+      required:
+        - name
+      type: object
+    Day:
+      additionalProperties: false
+      properties:
+        date:
+          type: string
+        listened_ms:
+          format: int64
+          type: integer
+        plays:
+          format: int64
+          type: integer
+      required:
+        - date
+        - plays
+        - listened_ms
+      type: object
+    DecisionInBody:
+      additionalProperties: false
+      properties:
+        approve:
+          type: boolean
+        req:
+          maxLength: 100
+          minLength: 20
+          type: string
+        scopes:
+          description: The permissions to grant; required when approving.
+          items:
+            type: string
+          maxItems: 20
+          type: array
+      required:
+        - req
+        - approve
+      type: object
+    DecisionOutBody:
+      additionalProperties: false
+      properties:
+        redirect_to:
+          description: Send the browser here to finish.
+          type: string
+      required:
+        - redirect_to
+      type: object
+    Device:
+      additionalProperties: false
+      properties:
+        active:
+          description: True for the device that is playing or would play.
+          type: boolean
+        id:
+          description: Spotify's device id; pass it as device_id. Empty for devices Spotify does not let apps address.
+          type: string
+        name:
+          type: string
+        restricted:
+          description: True when the device accepts no commands from apps.
+          type: boolean
+        supports_volume:
+          type: boolean
+        type:
+          type: string
+        volume_percent:
+          format: int64
+          type: integer
+      required:
+        - id
+        - name
+        - type
+        - active
+        - restricted
+        - supports_volume
+      type: object
+    DeviceInfo:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        supports_volume:
+          type: boolean
+        type:
+          description: Spotify's device type, for example Computer, Smartphone or Speaker.
+          type: string
+        volume_percent:
+          format: int64
+          type: integer
+      required:
+        - id
+        - name
+        - type
+        - supports_volume
+      type: object
+    DeviceRef:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+      required:
+        - id
+        - name
+        - type
+      type: object
+    Discovered:
+      additionalProperties: false
+      properties:
+        first_played_at:
+          format: date-time
+          type: string
+        id:
+          type: string
+        image_url:
+          type: string
+        name:
+          type: string
+        plays:
+          description: Plays since, in all time.
+          format: int64
+          type: integer
+        subtitle:
+          type: string
+        uri:
+          type: string
+      required:
+        - id
+        - uri
+        - name
+        - first_played_at
+        - plays
+      type: object
+    Discovery:
+      additionalProperties: false
+      properties:
+        artists:
+          description: Artists first heard in the range, most played since first.
+          items:
+            $ref: "#/components/schemas/Discovered"
+          type: array
+        range:
+          $ref: "#/components/schemas/RangeOut"
+        tracks:
+          description: Tracks first heard in the range, most played since first.
+          items:
+            $ref: "#/components/schemas/Discovered"
+          type: array
+      required:
+        - range
+        - artists
+        - tracks
+      type: object
+    EditPlaylistItemsInBody:
+      additionalProperties: false
+      properties:
+        position:
+          description: "Insert at this zero-based position (default: at the end)."
+          format: int64
+          minimum: 0
+          type: integer
+        uris:
+          description: Track or episode URIs.
+          items:
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+      required:
+        - uris
+      type: object
+    Entry:
+      additionalProperties: false
+      properties:
+        added_at:
+          type: string
+        album:
+          $ref: "#/components/schemas/Ref"
+          description: The album, or the show of an episode.
+        artist_names:
+          type: string
+        artists:
+          items:
+            $ref: "#/components/schemas/Ref"
+          type: array
+        duration_ms:
+          format: int64
+          type: integer
+        explicit:
+          type: boolean
+        image_url:
+          type: string
+        kind:
+          enum:
+            - track
+            - episode
+            - local
+          type: string
+        name:
+          type: string
+        uri:
+          description: Spotify URI; pass it to play, add_to_queue and the playlist tools.
+          type: string
+      required:
+        - uri
+        - kind
+        - name
+        - artist_names
+        - artists
+        - duration_ms
+        - explicit
+      type: object
+    Error:
+      additionalProperties: false
+      properties:
+        error:
+          $ref: "#/components/schemas/ErrorInfo"
+      required:
+        - error
+      type: object
+    ErrorInfo:
+      additionalProperties: false
+      properties:
+        code:
+          description: Stable machine-readable error code.
+          type: string
+        details:
+          description: Optional structured details.
+        message:
+          description: Human-readable message. Never contains secrets.
+          type: string
+        request_id:
+          description: Correlates with server logs.
+          type: string
+      required:
+        - code
+        - message
+      type: object
+    Grant:
+      additionalProperties: false
+      properties:
+        client_kind:
+          enum:
+            - dynamic
+            - metadata
+          type: string
+        client_name:
+          description: The name the app gave itself. It is not verified.
+          type: string
+        client_uri:
+          type: string
+        created_at:
+          format: date-time
+          type: string
+        expires_at:
+          description: When the app must be approved again.
+          format: date-time
+          type: string
+        id:
+          type: string
+        last_used_at:
+          format: date-time
+          type: string
+        scopes:
+          items:
+            type: string
+          type: array
+        user_id:
+          type: string
+        username:
+          type: string
+      required:
+        - id
+        - client_name
+        - client_kind
+        - scopes
+        - user_id
+        - username
+        - created_at
+        - expires_at
+      type: object
+    Heatmap:
+      additionalProperties: false
+      properties:
+        cells:
+          description: All 168 cells, Monday 00:00 first.
+          items:
+            $ref: "#/components/schemas/Cell"
+          type: array
+        range:
+          $ref: "#/components/schemas/RangeOut"
+      required:
+        - range
+        - cells
+      type: object
+    Item:
+      additionalProperties: false
+      properties:
+        album:
+          $ref: "#/components/schemas/Ref"
+          description: The album, or the show of an episode.
+        artist_names:
+          type: string
+        artists:
+          items:
+            $ref: "#/components/schemas/Ref"
+          type: array
+        duration_ms:
+          format: int64
+          type: integer
+        explicit:
+          type: boolean
+        image_url:
+          type: string
+        kind:
+          enum:
+            - track
+            - episode
+            - local
+          type: string
+        name:
+          type: string
+        uri:
+          description: Spotify URI; pass it to play, add_to_queue and the playlist tools.
+          type: string
+      required:
+        - uri
+        - kind
+        - name
+        - artist_names
+        - artists
+        - duration_ms
+        - explicit
+      type: object
+    LinksOutBody:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/OIDCLink"
+          type: array
+      required:
+        - items
+      type: object
+    List-connected-appsResponse:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Grant"
+          type: array
+      required:
+        - items
+      type: object
+    List-devicesResponse:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Device"
+          type: array
+      required:
+        - items
+      type: object
+    List-importsResponse:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Batch"
+          type: array
+      required:
+        - items
+      type: object
+    ListEntry:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Entry"
+          type: array
+        next_offset:
+          description: Pass as offset for the next page; absent on the last page.
+          format: int64
+          type: integer
+        offset:
+          format: int64
+          type: integer
+        total:
+          description: Number of items in the whole list.
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+        - offset
+      type: object
+    ListOutBody:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Token"
+          type: array
+      required:
+        - items
+      type: object
+    ListOutBody1:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/User"
+          type: array
+      required:
+        - items
+      type: object
+    ListPlaylistHit:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/PlaylistHit"
+          type: array
+        next_offset:
+          description: Pass as offset for the next page; absent on the last page.
+          format: int64
+          type: integer
+        offset:
+          format: int64
+          type: integer
+        total:
+          description: Number of items in the whole list.
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+        - offset
+      type: object
+    NowPlaying:
+      additionalProperties: false
+      properties:
+        context:
+          $ref: "#/components/schemas/Context"
+        device:
+          $ref: "#/components/schemas/DeviceInfo"
+        disallows:
+          description: Player actions Spotify refuses right now, for example skipping_prev or toggling_shuffle.
+          items:
+            type: string
+          type: array
+        observed_at:
+          description: When the tracker last asked Spotify.
+          format: date-time
+          type: string
+        play:
+          $ref: "#/components/schemas/PlayInfo"
+        progress_ms:
+          description: Position in the track at observed_at. While playing, the position now is progress_ms plus the time since observed_at.
+          format: int64
+          type: integer
+        repeat:
+          enum:
+            - "off"
+            - track
+            - context
+          type: string
+        seq:
+          description: Increases on every status, track or device transition.
+          format: int64
+          type: integer
+        server_time:
+          description: The server's clock when this answer was made; compare with observed_at instead of using the client's clock.
+          format: date-time
+          type: string
+        shuffle:
+          type: boolean
+        status:
+          description: "playing or paused: a track is loaded. idle: nothing is active. private: a private session, which is not recorded. disconnected: the tracker cannot ask Spotify (see tracker status). unknown: the tracker has not polled yet."
+          enum:
+            - playing
+            - paused
+            - idle
+            - private
+            - disconnected
+            - unknown
+          type: string
+        track:
+          $ref: "#/components/schemas/Track"
+      required:
+        - status
+        - progress_ms
+        - shuffle
+        - repeat
+        - disallows
+        - seq
+        - server_time
+      type: object
+    OIDCLink:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        email:
+          type: string
+        id:
+          type: string
+        issuer:
+          type: string
+        subject:
+          type: string
+      required:
+        - id
+        - issuer
+        - subject
+        - created_at
+      type: object
+    OptionsInBody:
+      additionalProperties: false
+      properties:
+        repeat:
+          description: track repeats the current item, context repeats the album or playlist.
+          enum:
+            - "off"
+            - track
+            - context
+          type: string
+        shuffle:
+          type: boolean
+        volume_percent:
+          format: int64
+          maximum: 100
+          minimum: 0
+          type: integer
+      type: object
+    PageAuditEntry:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/AuditEntry"
+          type: array
+        next_cursor:
+          description: Present when more items are available.
+          type: string
+      required:
+        - items
+      type: object
+    PagePlay:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Play"
+          type: array
+        next_cursor:
+          description: Present when more items are available.
+          type: string
+      required:
+        - items
+      type: object
+    Part:
+      additionalProperties: false
+      properties:
+        key:
+          type: string
+        listened_ms:
+          format: int64
+          type: integer
+        name:
+          type: string
+        plays:
+          format: int64
+          type: integer
+        share:
+          description: Part of the range's listening time, 0 to 1.
+          format: double
+          type: number
+      required:
+        - key
+        - name
+        - plays
+        - listened_ms
+        - share
+      type: object
+    PauseInBody:
+      additionalProperties: false
+      properties:
+        device_id:
+          description: Spotify device id from list_devices. Omit to use the active device.
+          maxLength: 128
+          type: string
+      type: object
+    PermissionInfo:
+      additionalProperties: false
+      properties:
+        description:
+          type: string
+        name:
+          type: string
+      required:
+        - name
+        - description
+      type: object
+    PermsOutBody:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/PermissionInfo"
+          type: array
+      required:
+        - items
+      type: object
+    Play:
+      additionalProperties: false
+      properties:
+        completed:
+          description: Played to (nearly) the end.
+          type: boolean
+        context:
+          $ref: "#/components/schemas/Context"
+        device:
+          $ref: "#/components/schemas/DeviceRef"
+        duration_ms:
+          description: Length of the track.
+          format: int64
+          type: integer
+        end_reason:
+          type: string
+        ended_at:
+          description: Absent while the track is still playing.
+          format: date-time
+          type: string
+        id:
+          type: string
+        listened_ms:
+          description: Time actually listened, without pauses.
+          format: int64
+          type: integer
+        open:
+          description: True for the play of the track that is loaded right now.
+          type: boolean
+        pauses:
+          format: int64
+          type: integer
+        platform:
+          description: From imported history.
+          type: string
+        reason_start:
+          type: string
+        repeat_mode:
+          type: string
+        revision:
+          format: int64
+          type: integer
+        seeks:
+          format: int64
+          type: integer
+        shuffle:
+          type: boolean
+        skipped:
+          description: Cut short by another track.
+          type: boolean
+        source:
+          description: "live: seen by the tracker. recent: taken from Spotify's recently played list. import: from an uploaded history export."
+          enum:
+            - live
+            - recent
+            - import
+          type: string
+        sources:
+          description: Every origin that contributed to this play.
+          items:
+            type: string
+          type: array
+        started_at:
+          format: date-time
+          type: string
+        track:
+          $ref: "#/components/schemas/Track"
+        uncertain:
+          description: Timing or listened time is an estimate (the tracker missed part of it).
+          type: boolean
+      required:
+        - id
+        - track
+        - started_at
+        - open
+        - listened_ms
+        - duration_ms
+        - completed
+        - skipped
+        - uncertain
+        - pauses
+        - seeks
+        - source
+        - sources
+        - revision
+      type: object
+    PlayInBody:
+      additionalProperties: false
+      properties:
+        context_uri:
+          description: An album, artist, playlist or show to play instead of uris.
+          maxLength: 300
+          type: string
+        device_id:
+          description: Spotify device id from list_devices. Omit to use the active device.
+          maxLength: 128
+          type: string
+        offset_position:
+          description: Or start at this zero-based position.
+          format: int64
+          minimum: 0
+          type: integer
+        offset_uri:
+          description: Start the context at this track.
+          maxLength: 300
+          type: string
+        position_ms:
+          description: Start this far into the first item.
+          format: int64
+          minimum: 0
+          type: integer
+        uris:
+          description: Tracks or episodes to play, in order (spotify:track:… URIs or open.spotify.com links).
+          items:
+            type: string
+          maxItems: 100
+          type: array
+      type: object
+    PlayInfo:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        listened_ms:
+          format: int64
+          type: integer
+        started_at:
+          format: date-time
+          type: string
+      required:
+        - id
+        - started_at
+        - listened_ms
+      type: object
+    PlaylistHit:
+      additionalProperties: false
+      properties:
+        collaborative:
+          type: boolean
+        description:
+          type: string
+        id:
+          type: string
+        image_url:
+          type: string
+        name:
+          type: string
+        owner:
+          type: string
+        public:
+          type: boolean
+        total:
+          description: Number of items, when Spotify says.
+          format: int64
+          type: integer
+        uri:
+          type: string
+      required:
+        - id
+        - uri
+        - name
+        - collaborative
+      type: object
+    PwInBody:
+      additionalProperties: false
+      properties:
+        current_password:
+          maxLength: 1024
+          type: string
+        new_password:
+          maxLength: 1024
+          minLength: 1
+          type: string
+      required:
+        - new_password
+      type: object
+    Queue:
+      additionalProperties: false
+      properties:
+        current:
+          $ref: "#/components/schemas/Item"
+        next:
+          description: Upcoming items, in order (Spotify shows at most 20).
+          items:
+            $ref: "#/components/schemas/Item"
+          type: array
+      required:
+        - next
+      type: object
+    QueueInBody:
+      additionalProperties: false
+      properties:
+        device_id:
+          description: Spotify device id from list_devices. Omit to use the active device.
+          maxLength: 128
+          type: string
+        uris:
+          description: Tracks or episodes to queue, in order.
+          items:
+            type: string
+          maxItems: 20
+          minItems: 1
+          type: array
+      required:
+        - uris
+      type: object
+    RangeOut:
+      additionalProperties: false
+      properties:
+        from:
+          description: Absent for all time.
+          format: date-time
+          type: string
+        timezone:
+          description: Days, weeks and hours are cut in this timezone.
+          type: string
+        to:
+          format: date-time
+          type: string
+      required:
+        - to
+        - timezone
+      type: object
+    ReauthInBody:
+      additionalProperties: false
+      properties:
+        code:
+          description: Authenticator code, for users without a password.
+          maxLength: 16
+          type: string
+        password:
+          maxLength: 1024
+          type: string
+      type: object
+    Ref:
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        uri:
+          type: string
+      required:
+        - uri
+        - name
+      type: object
+    RemovePlaylistItemsInBody:
+      additionalProperties: false
+      properties:
+        uris:
+          description: Every occurrence of these tracks or episodes is removed.
+          items:
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+      required:
+        - uris
+      type: object
+    Request:
+      additionalProperties: false
+      properties:
+        client_id:
+          type: string
+        client_kind:
+          description: "dynamic: the app registered itself without any check. metadata: the app is identified by the web address in client_id."
+          enum:
+            - dynamic
+            - metadata
+          type: string
+        client_name:
+          description: The name the app gave itself. It is not verified.
+          type: string
+        client_uri:
+          type: string
+        expires_at:
+          format: date-time
+          type: string
+        redirect_host:
+          description: "Where the browser is sent after the decision: a host name, 'this computer' for a loopback address, or an app scheme."
+          type: string
+        scopes:
+          items:
+            $ref: "#/components/schemas/ScopeInfo"
+          type: array
+      required:
+        - client_name
+        - client_kind
+        - client_id
+        - redirect_host
+        - scopes
+        - expires_at
+      type: object
+    Saved:
+      additionalProperties: false
+      properties:
+        saved:
+          type: boolean
+        uri:
+          type: string
+      required:
+        - uri
+        - saved
+      type: object
+    ScopeInfo:
+      additionalProperties: false
+      properties:
+        available:
+          description: False when your account does not hold this permission, so it cannot be granted.
+          type: boolean
+        description:
+          type: string
+        requested:
+          description: The app asked for it. An app that asks for nothing in particular is offered the reading permissions.
+          type: boolean
+        scope:
+          type: string
+      required:
+        - scope
+        - description
+        - requested
+        - available
+      type: object
+    SearchResult:
+      additionalProperties: false
+      properties:
+        albums:
+          items:
+            $ref: "#/components/schemas/AlbumHit"
+          type: array
+        artists:
+          items:
+            $ref: "#/components/schemas/ArtistHit"
+          type: array
+        episodes:
+          items:
+            $ref: "#/components/schemas/Item"
+          type: array
+        playlists:
+          items:
+            $ref: "#/components/schemas/PlaylistHit"
+          type: array
+        shows:
+          items:
+            $ref: "#/components/schemas/AlbumHit"
+          type: array
+        tracks:
+          items:
+            $ref: "#/components/schemas/Item"
+          type: array
+      required:
+        - tracks
+        - artists
+        - albums
+        - playlists
+        - episodes
+        - shows
+      type: object
+    SeekInBody:
+      additionalProperties: false
+      properties:
+        device_id:
+          description: Spotify device id from list_devices. Omit to use the active device.
+          maxLength: 128
+          type: string
+        position_ms:
+          description: Position in the current item, in milliseconds.
+          format: int64
+          minimum: 0
+          type: integer
+      required:
+        - position_ms
+      type: object
+    Session:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        current:
+          type: boolean
+        expires_at:
+          description: Absolute expiry; the session also ends after the idle timeout.
+          format: date-time
+          type: string
+        id:
+          type: string
+        ip:
+          type: string
+        last_seen_at:
+          format: date-time
+          type: string
+        method:
+          enum:
+            - password
+            - oidc
+            - break_glass
+          type: string
+        second_factor_ok:
+          type: boolean
+        user_agent:
+          type: string
+      required:
+        - id
+        - method
+        - created_at
+        - last_seen_at
+        - expires_at
+        - current
+        - second_factor_ok
+      type: object
+    SessionBody:
+      additionalProperties: false
+      properties:
+        auth_config:
+          $ref: "#/components/schemas/AuthConfig"
+        authenticated:
+          type: boolean
+        csrf_token:
+          description: Send as X-CSRF-Token on state-changing requests made with the session cookie.
+          type: string
+        kind:
+          enum:
+            - anonymous
+            - user
+            - token
+          type: string
+        limit:
+          description: Set while sign-in is incomplete.
+          enum:
+            - second_factor_required
+            - totp_enrollment_required
+          type: string
+        permissions:
+          items:
+            type: string
+          type: array
+        session_id:
+          type: string
+        user:
+          $ref: "#/components/schemas/SessionUser"
+      required:
+        - authenticated
+        - kind
+        - permissions
+        - auth_config
+      type: object
+    SessionUser:
+      additionalProperties: false
+      properties:
+        display_name:
+          type: string
+        id:
+          type: string
+        password_set:
+          type: boolean
+        role:
+          type: string
+        totp_enabled:
+          type: boolean
+        username:
+          type: string
+      required:
+        - id
+        - username
+        - display_name
+        - role
+        - totp_enabled
+        - password_set
+      type: object
+    SessionsOutBody:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Session"
+          type: array
+      required:
+        - items
+      type: object
+    SignInInBody:
+      additionalProperties: false
+      properties:
+        password:
+          maxLength: 1024
+          minLength: 1
+          type: string
+        username:
+          maxLength: 64
+          minLength: 1
+          type: string
+      required:
+        - username
+        - password
+      type: object
+    SkipInBody:
+      additionalProperties: false
+      properties:
+        device_id:
+          description: Spotify device id from list_devices. Omit to use the active device.
+          maxLength: 128
+          type: string
+        direction:
+          default: next
+          enum:
+            - next
+            - previous
+          type: string
+      type: object
+    Status:
+      additionalProperties: false
+      properties:
+        consecutive_errors:
+          format: int64
+          type: integer
+        enabled:
+          description: False when tracking is switched off in the configuration.
+          type: boolean
+        last_error:
+          type: string
+        last_error_at:
+          format: date-time
+          type: string
+        last_ok_at:
+          format: date-time
+          type: string
+        last_poll_at:
+          format: date-time
+          type: string
+        paused:
+          description: True when an administrator paused tracking.
+          type: boolean
+        plays_recorded:
+          format: int64
+          type: integer
+        polling:
+          description: True when the tracker is asking Spotify.
+          type: boolean
+        problem:
+          description: Why the tracker is not polling.
+          type: string
+      required:
+        - enabled
+        - paused
+        - polling
+        - consecutive_errors
+        - plays_recorded
+      type: object
+    Streaks:
+      additionalProperties: false
+      properties:
+        busiest_day:
+          $ref: "#/components/schemas/Day"
+          description: The day with the most listening time.
+        current_days:
+          description: Consecutive days with a play, ending today or yesterday.
+          format: int64
+          type: integer
+        longest_days:
+          format: int64
+          type: integer
+        longest_end:
+          type: string
+        longest_start:
+          type: string
+        range:
+          $ref: "#/components/schemas/RangeOut"
+      required:
+        - range
+        - current_days
+        - longest_days
+      type: object
+    Summary:
+      additionalProperties: false
+      properties:
+        active_days:
+          description: Days with at least one play.
+          format: int64
+          type: integer
+        albums:
+          description: Different albums played.
+          format: int64
+          type: integer
+        artists:
+          description: Different artists played.
+          format: int64
+          type: integer
+        completed:
+          description: Plays that ran to the end.
+          format: int64
+          type: integer
+        daily_average_ms:
+          description: Listening time per day of the range.
+          format: int64
+          type: integer
+        first_play_at:
+          format: date-time
+          type: string
+        last_play_at:
+          format: date-time
+          type: string
+        listened_ms:
+          description: Total listening time, short plays included.
+          format: int64
+          type: integer
+        new_artists:
+          description: Artists heard for the first time in the range.
+          format: int64
+          type: integer
+        new_tracks:
+          description: Tracks heard for the first time in the range.
+          format: int64
+          type: integer
+        plays:
+          description: Plays listened to for at least the minimum (30 seconds by default).
+          format: int64
+          type: integer
+        range:
+          $ref: "#/components/schemas/RangeOut"
+        skip_rate:
+          description: Skipped plays divided by all plays that were started, 0 to 1.
+          format: double
+          type: number
+        skipped:
+          description: Plays cut short by another track.
+          format: int64
+          type: integer
+        started:
+          description: All plays that were started, however short.
+          format: int64
+          type: integer
+        tracks:
+          description: Different tracks played.
+          format: int64
+          type: integer
+      required:
+        - range
+        - plays
+        - listened_ms
+        - tracks
+        - artists
+        - albums
+        - completed
+        - skipped
+        - skip_rate
+        - started
+        - active_days
+        - new_tracks
+        - new_artists
+        - daily_average_ms
+      type: object
+    TOTPEnrollment:
+      additionalProperties: false
+      properties:
+        otpauth_url:
+          description: otpauth:// URI for QR codes.
+          type: string
+        secret:
+          description: Base32 secret to enter into an authenticator app.
+          type: string
+      required:
+        - secret
+        - otpauth_url
+      type: object
+    Timeline:
+      additionalProperties: false
+      properties:
+        bucket:
+          type: string
+        buckets:
+          description: Every bucket of the range in order, empty ones included.
+          items:
+            $ref: "#/components/schemas/Bucket"
+          type: array
+        range:
+          $ref: "#/components/schemas/RangeOut"
+      required:
+        - range
+        - bucket
+        - buckets
+      type: object
+    Token:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        expires_at:
+          format: date-time
+          type: string
+        grants:
+          items:
+            type: string
+          type: array
+        id:
+          type: string
+        last4:
+          description: Last four characters of the token.
+          type: string
+        last_used_at:
+          format: date-time
+          type: string
+        name:
+          type: string
+        owner_id:
+          type: string
+        prefix:
+          description: Identifying prefix, e.g. ph_ab12cd34.
+          type: string
+        revoked_at:
+          format: date-time
+          type: string
+        root:
+          description: Root tokens carry every administrative permission.
+          type: boolean
+      required:
+        - id
+        - name
+        - owner_id
+        - prefix
+        - last4
+        - grants
+        - root
+        - created_at
+      type: object
+    TokenCreated:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        expires_at:
+          format: date-time
+          type: string
+        grants:
+          items:
+            type: string
+          type: array
+        id:
+          type: string
+        last4:
+          description: Last four characters of the token.
+          type: string
+        last_used_at:
+          format: date-time
+          type: string
+        name:
+          type: string
+        owner_id:
+          type: string
+        prefix:
+          description: Identifying prefix, e.g. ph_ab12cd34.
+          type: string
+        revoked_at:
+          format: date-time
+          type: string
+        root:
+          description: Root tokens carry every administrative permission.
+          type: boolean
+        token:
+          description: The token. Shown only now; store it securely.
+          type: string
+      required:
+        - token
+        - id
+        - name
+        - owner_id
+        - prefix
+        - last4
+        - grants
+        - root
+        - created_at
+      type: object
+    Top:
+      additionalProperties: false
+      properties:
+        by:
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/TopItem"
+          type: array
+        kind:
+          type: string
+        range:
+          $ref: "#/components/schemas/RangeOut"
+      required:
+        - range
+        - kind
+        - by
+        - items
+      type: object
+    TopItem:
+      additionalProperties: false
+      properties:
+        id:
+          description: PlayHead's id; pass it to get_track, get_artist or get_album, or as a filter to list_plays.
+          type: string
+        image_url:
+          type: string
+        listened_ms:
+          format: int64
+          type: integer
+        name:
+          type: string
+        plays:
+          format: int64
+          type: integer
+        rank:
+          format: int64
+          type: integer
+        skips:
+          format: int64
+          type: integer
+        subtitle:
+          description: The artists of a track or album; the type of a context.
+          type: string
+        uri:
+          description: Spotify URI.
+          type: string
+      required:
+        - rank
+        - id
+        - uri
+        - name
+        - plays
+        - listened_ms
+        - skips
+      type: object
+    Totals:
+      additionalProperties: false
+      properties:
+        first_played_at:
+          format: date-time
+          type: string
+        last_played_at:
+          format: date-time
+          type: string
+        listened_ms:
+          format: int64
+          type: integer
+        plays:
+          description: Plays of at least 30 seconds.
+          format: int64
+          type: integer
+      required:
+        - plays
+        - listened_ms
+      type: object
+    Track:
+      additionalProperties: false
+      properties:
+        album:
+          $ref: "#/components/schemas/AlbumRef"
+        artist_names:
+          description: The artists, comma separated (for an episode, the show).
+          type: string
+        artists:
+          items:
+            $ref: "#/components/schemas/ArtistRef"
+          type: array
+        duration_ms:
+          format: int64
+          type: integer
+        explicit:
+          type: boolean
+        id:
+          type: string
+        kind:
+          enum:
+            - track
+            - episode
+            - local
+          type: string
+        name:
+          type: string
+        uri:
+          description: Spotify URI; pass it to the playback and playlist tools.
+          type: string
+      required:
+        - id
+        - uri
+        - kind
+        - name
+        - artist_names
+        - duration_ms
+        - explicit
+      type: object
+    TrackCount:
+      additionalProperties: false
+      properties:
+        album:
+          $ref: "#/components/schemas/AlbumRef"
+        artist_names:
+          description: The artists, comma separated (for an episode, the show).
+          type: string
+        artists:
+          items:
+            $ref: "#/components/schemas/ArtistRef"
+          type: array
+        duration_ms:
+          format: int64
+          type: integer
+        explicit:
+          type: boolean
+        id:
+          type: string
+        kind:
+          enum:
+            - track
+            - episode
+            - local
+          type: string
+        listened_ms:
+          format: int64
+          type: integer
+        name:
+          type: string
+        plays:
+          format: int64
+          type: integer
+        uri:
+          description: Spotify URI; pass it to the playback and playlist tools.
+          type: string
+      required:
+        - plays
+        - listened_ms
+        - id
+        - uri
+        - kind
+        - name
+        - artist_names
+        - duration_ms
+        - explicit
+      type: object
+    TrackDetail:
+      additionalProperties: false
+      properties:
+        album:
+          $ref: "#/components/schemas/AlbumRef"
+        artist_names:
+          description: The artists, comma separated (for an episode, the show).
+          type: string
+        artists:
+          items:
+            $ref: "#/components/schemas/ArtistRef"
+          type: array
+        duration_ms:
+          format: int64
+          type: integer
+        explicit:
+          type: boolean
+        id:
+          type: string
+        kind:
+          enum:
+            - track
+            - episode
+            - local
+          type: string
+        name:
+          type: string
+        totals:
+          $ref: "#/components/schemas/Totals"
+        uri:
+          description: Spotify URI; pass it to the playback and playlist tools.
+          type: string
+      required:
+        - totals
+        - id
+        - uri
+        - kind
+        - name
+        - artist_names
+        - duration_ms
+        - explicit
+      type: object
+    TransferInBody:
+      additionalProperties: false
+      properties:
+        device_id:
+          description: Spotify device id from list_devices.
+          maxLength: 128
+          minLength: 1
+          type: string
+        play:
+          description: true starts playing on the new device; false keeps it paused; omitted keeps the current state.
+          type: boolean
+      required:
+        - device_id
+      type: object
+    UpdateInBody:
+      additionalProperties: false
+      properties:
+        disabled:
+          description: Disabling signs the user out and stops their tokens.
+          type: boolean
+        display_name:
+          maxLength: 120
+          type: string
+        password:
+          description: Reset the password (ends the user's sessions). Never returned.
+          maxLength: 1024
+          type: string
+        role:
+          enum:
+            - admin
+            - member
+          type: string
+      type: object
+    UpdatePlaylistInBody:
+      additionalProperties: false
+      properties:
+        description:
+          maxLength: 300
+          type: string
+        name:
+          maxLength: 100
+          type: string
+        public:
+          type: boolean
+      type: object
+    UrisInBody:
+      additionalProperties: false
+      properties:
+        uris:
+          description: Track or episode URIs.
+          items:
+            type: string
+          maxItems: 40
+          minItems: 1
+          type: array
+      required:
+        - uris
+      type: object
+    User:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        disabled:
+          type: boolean
+        display_name:
+          type: string
+        id:
+          type: string
+        password_changed_at:
+          format: date-time
+          type: string
+        password_set:
+          type: boolean
+        revision:
+          format: int64
+          type: integer
+        role:
+          enum:
+            - admin
+            - member
+          type: string
+        totp_enabled:
+          type: boolean
+        updated_at:
+          format: date-time
+          type: string
+        username:
+          type: string
+      required:
+        - id
+        - username
+        - display_name
+        - role
+        - password_set
+        - totp_enabled
+        - disabled
+        - created_at
+        - updated_at
+        - revision
+      type: object
+  securitySchemes:
+    bearer:
+      description: API token (ph_…).
+      scheme: bearer
+      type: http
+    session:
+      description: Browser session cookie. State-changing requests also need X-CSRF-Token.
+      in: cookie
+      name: __Host-playhead_session
+      type: apiKey
+info:
+  description: "Public Management API for PlayHead, a Spotify tracker: playback state and control, search, library, playlists, listening history, statistics, settings, users and tokens. The web UI and the MCP server use this API. Errors use the envelope {\"error\":{code,message,request_id,details}}. Mutable objects carry a revision; send it back as If-Match to update."
+  license:
+    identifier: Apache-2.0
+    name: Apache-2.0
+  title: PlayHead Management API
+  version: v1
+openapi: 3.1.0
+paths:
+  /albums/{id}:
+    get:
+      operationId: get-album
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlbumDetail"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Show an album and how much it was played
+      tags:
+        - Catalogue
+      x-mcp-class: read
+      x-mcp-tool: get_album
+      x-permission: history.read
+  /artists/{id}:
+    get:
+      operationId: get-artist
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtistDetail"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Show an artist and how much they were played
+      tags:
+        - Catalogue
+      x-mcp-class: read
+      x-mcp-tool: get_artist
+      x-permission: history.read
+  /audit:
+    get:
+      description: Newest first. Never contains token values or other secrets.
+      operationId: list-audit
+      parameters:
+        - description: Opaque cursor from a previous page's next_cursor.
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Opaque cursor from a previous page's next_cursor.
+            maxLength: 512
+            type: string
+        - description: Maximum items to return.
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Maximum items to return.
+            format: int64
+            maximum: 500
+            minimum: 1
+            type: integer
+        - description: Exact action, or a prefix ending in . (e.g. auth.).
+          explode: false
+          in: query
+          name: action
+          schema:
+            description: Exact action, or a prefix ending in . (e.g. auth.).
+            maxLength: 64
+            type: string
+        - explode: false
+          in: query
+          name: actor_id
+          schema:
+            maxLength: 64
+            type: string
+        - description: Channel filter.
+          explode: false
+          in: query
+          name: via
+          schema:
+            description: Channel filter.
+            enum:
+              - http
+              - mcp
+              - cli
+              - system
+              - ""
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageAuditEntry"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: List audit log entries
+      tags:
+        - Audit
+      x-mcp-class: read
+      x-mcp-tool: list_audit
+      x-permission: audit.read
+  /auth/oidc/links:
+    get:
+      operationId: list-oidc-links
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LinksOutBody"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: List your linked single sign-on identities
+      tags:
+        - Authentication
+      x-permission: session
+  /auth/oidc/links/{id}:
+    delete:
+      operationId: unlink-oidc
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Unlink a single sign-on identity
+      tags:
+        - Authentication
+      x-permission: session
+      x-reauth: true
+  /auth/password:
+    post:
+      description: Ends every other session of your account.
+      operationId: change-password
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PwInBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Change your password
+      tags:
+        - Authentication
+      x-permission: session
+  /auth/permissions:
+    get:
+      operationId: list-permissions
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PermsOutBody"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: List grantable permissions
+      tags:
+        - Authentication
+      x-permission: session
+  /auth/reauth:
+    post:
+      description: Credential changes, token creation and user management need a sign-in within auth.reauth_window.
+      operationId: reauthenticate
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReauthInBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionBody"
+          description: OK
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Confirm your identity for sensitive actions
+      tags:
+        - Authentication
+      x-permission: session
+  /auth/recovery-codes:
+    post:
+      operationId: regenerate-recovery-codes
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CodesOutBody"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Replace recovery codes
+      tags:
+        - Authentication
+      x-permission: session
+      x-reauth: true
+  /auth/second-factor:
+    post:
+      operationId: verify-second-factor
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CodeInBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionBody"
+          description: OK
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Complete sign-in with an authenticator or recovery code
+      tags:
+        - Authentication
+      x-permission: session
+  /auth/sessions:
+    get:
+      operationId: list-sessions
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionsOutBody"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: List your active sessions
+      tags:
+        - Authentication
+      x-permission: session
+  /auth/sessions/{id}:
+    delete:
+      description: The ended session is signed out on its next request.
+      operationId: revoke-session
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: End a session
+      tags:
+        - Authentication
+      x-permission: session
+  /auth/sign-in:
+    post:
+      description: Creates a session cookie. If the user has an authenticator, the session is limited until POST /auth/second-factor succeeds. Unknown users and wrong passwords get the same response.
+      operationId: sign-in
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignInInBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionBody"
+          description: OK
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security: []
+      summary: Sign in with a password
+      tags:
+        - Authentication
+      x-permission: public
+  /auth/sign-out:
+    post:
+      operationId: sign-out
+      responses:
+        "204":
+          description: No Content
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Sign out this session
+      tags:
+        - Authentication
+      x-permission: session
+  /auth/totp:
+    delete:
+      operationId: disable-totp
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Turn off the authenticator
+      tags:
+        - Authentication
+      x-permission: session
+      x-reauth: true
+  /auth/totp/confirm:
+    post:
+      operationId: confirm-totp-enrollment
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CodeInBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CodesOutBody"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Enable the authenticator
+      tags:
+        - Authentication
+      x-permission: session
+  /auth/totp/enroll:
+    post:
+      description: Returns a new secret to add to an authenticator app. Confirm with a code to enable it.
+      operationId: start-totp-enrollment
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TOTPEnrollment"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Start authenticator enrolment
+      tags:
+        - Authentication
+      x-permission: session
+  /imports:
+    get:
+      description: Uploaded Spotify history exports and how far each one is. Exports are uploaded in the web UI (Settings, Import).
+      operationId: list-imports
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/List-importsResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: List the history imports
+      tags:
+        - History import
+      x-mcp-class: read
+      x-mcp-tool: list_imports
+      x-permission: history.read
+  /imports/{id}:
+    delete:
+      description: Removes the import and every play that came only from it. Plays PlayHead also recorded itself are kept.
+      operationId: delete-import
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Delete a history import and its plays
+      tags:
+        - History import
+      x-permission: history.write
+      x-reauth: true
+    get:
+      operationId: get-import
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Batch"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Show one history import
+      tags:
+        - History import
+      x-mcp-class: read
+      x-mcp-tool: get_import
+      x-permission: history.read
+  /imports/{id}/cancel:
+    post:
+      description: Stops a queued or running import. Plays it already added stay; delete the import to remove them.
+      operationId: cancel-import
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Batch"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Stop a history import
+      tags:
+        - History import
+      x-permission: history.write
+  /library/contains:
+    get:
+      operationId: check-saved
+      parameters:
+        - description: Comma-separated track or episode URIs (at most 40).
+          explode: false
+          in: query
+          name: uris
+          required: true
+          schema:
+            description: Comma-separated track or episode URIs (at most 40).
+            items:
+              type: string
+            type: array
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Check-savedResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Check whether tracks are saved
+      tags:
+        - Search and library
+      x-mcp-class: read
+      x-mcp-tool: check_saved
+      x-permission: library.read
+  /library/remove:
+    post:
+      operationId: remove-from-library
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UrisInBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Remove tracks from the library
+      tags:
+        - Search and library
+      x-mcp-class: destructive
+      x-mcp-tool: remove_from_library
+      x-permission: library.write
+  /library/save:
+    post:
+      operationId: save-to-library
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UrisInBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Save tracks to the library
+      tags:
+        - Search and library
+      x-mcp-class: write
+      x-mcp-tool: save_to_library
+      x-permission: library.write
+  /library/tracks:
+    get:
+      description: The connected account's saved (liked) tracks, newest first.
+      operationId: list-saved-tracks
+      parameters:
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            format: int64
+            maximum: 50
+            minimum: 1
+            type: integer
+        - explode: false
+          in: query
+          name: offset
+          schema:
+            default: 0
+            format: int64
+            minimum: 0
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListEntry"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: List the saved tracks
+      tags:
+        - Search and library
+      x-mcp-class: read
+      x-mcp-tool: list_saved_tracks
+      x-permission: library.read
+  /oauth/grants:
+    get:
+      description: "Apps that were approved to use PlayHead through MCP: your own, or everyone's if you manage users."
+      operationId: list-connected-apps
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/List-connected-appsResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: List the connected apps
+      tags:
+        - Connected apps
+      x-permission: tokens.manage
+  /oauth/grants/{id}:
+    delete:
+      description: Ends the app's access at once. It can ask to connect again.
+      operationId: disconnect-app
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Disconnect an app
+      tags:
+        - Connected apps
+      x-permission: tokens.manage
+  /oauth/request:
+    get:
+      description: "What the consent page shows: which app asks, where the answer goes and which permissions it wants."
+      operationId: get-oauth-request
+      parameters:
+        - description: The req parameter of the consent page.
+          explode: false
+          in: query
+          name: req
+          required: true
+          schema:
+            description: The req parameter of the consent page.
+            maxLength: 100
+            minLength: 20
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Request"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Show an app's request to connect
+      tags:
+        - Connected apps
+      x-permission: playback.read
+  /oauth/request/decision:
+    post:
+      operationId: decide-oauth-request
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DecisionInBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DecisionOutBody"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Approve or refuse an app
+      tags:
+        - Connected apps
+      x-permission: playback.read
+  /playback:
+    get:
+      description: "The playback state as the tracker last saw it: the track, position, device, context, shuffle and repeat. It is at most a few seconds old while something plays; call poll-playback for a fresh answer."
+      operationId: get-playback
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NowPlaying"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Show what is playing
+      tags:
+        - Playback
+      x-mcp-class: read
+      x-mcp-tool: get_playback
+      x-permission: playback.read
+  /playback/devices:
+    get:
+      description: The Spotify Connect devices that can play right now. A device appears only while its Spotify app is open.
+      operationId: list-devices
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/List-devicesResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: List the Spotify devices
+      tags:
+        - Playback
+      x-mcp-class: read
+      x-mcp-tool: list_devices
+      x-permission: playback.read
+  /playback/options:
+    post:
+      description: "Changes any of volume_percent, shuffle and repeat on the active device. Some devices do not allow volume control. Spotify takes a moment to apply a command: call poll_playback afterwards to see the result."
+      operationId: set-playback-options
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OptionsInBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Set volume, shuffle and repeat
+      tags:
+        - Playback
+      x-mcp-class: write
+      x-mcp-tool: set_playback_options
+      x-permission: playback.control
+  /playback/pause:
+    post:
+      description: "Pauses the active device. Spotify takes a moment to apply a command: call poll_playback afterwards to see the result."
+      operationId: pause
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PauseInBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Pause playback
+      tags:
+        - Playback
+      x-mcp-class: write
+      x-mcp-tool: pause
+      x-permission: playback.control
+  /playback/play:
+    post:
+      description: "With no arguments, resumes. With uris, plays those tracks. With context_uri, plays an album, artist, playlist or show. Fails with no_active_device when no device is active: list the devices and pass device_id. Needs Spotify Premium. Spotify takes a moment to apply a command: call poll_playback afterwards to see the result."
+      operationId: play
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlayInBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Start or resume playback
+      tags:
+        - Playback
+      x-mcp-class: write
+      x-mcp-tool: play
+      x-permission: playback.control
+  /playback/poll:
+    post:
+      description: Asks Spotify once, outside the tracker's schedule, records what it answers and returns the playback state.
+      operationId: poll-playback
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NowPlaying"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Ask Spotify what is playing now
+      tags:
+        - Playback
+      x-mcp-class: read
+      x-mcp-tool: poll_playback
+      x-permission: playback.read
+  /playback/queue:
+    get:
+      description: The item that is playing and the items that come next.
+      operationId: get-queue
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Queue"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Show the queue
+      tags:
+        - Playback
+      x-mcp-class: read
+      x-mcp-tool: get_queue
+      x-permission: playback.read
+    post:
+      description: "Queues tracks or episodes after the current item, in order. Spotify takes a moment to apply a command: call poll_playback afterwards to see the result."
+      operationId: add-to-queue
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QueueInBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Add tracks to the queue
+      tags:
+        - Playback
+      x-mcp-class: write
+      x-mcp-tool: add_to_queue
+      x-permission: playback.control
+  /playback/seek:
+    post:
+      description: "Moves to position_ms in the item that is playing. Spotify takes a moment to apply a command: call poll_playback afterwards to see the result."
+      operationId: seek
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SeekInBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Jump to a position in the current track
+      tags:
+        - Playback
+      x-mcp-class: write
+      x-mcp-tool: seek
+      x-permission: playback.control
+  /playback/skip:
+    post:
+      description: "direction is next (default) or previous. Spotify takes a moment to apply a command: call poll_playback afterwards to see the result."
+      operationId: skip
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SkipInBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Skip to the next or previous track
+      tags:
+        - Playback
+      x-mcp-class: write
+      x-mcp-tool: skip
+      x-permission: playback.control
+  /playback/transfer:
+    post:
+      description: "Makes device_id the active device. Spotify takes a moment to apply a command: call poll_playback afterwards to see the result."
+      operationId: transfer-playback
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TransferInBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Move playback to another device
+      tags:
+        - Playback
+      x-mcp-class: write
+      x-mcp-tool: transfer_playback
+      x-permission: playback.control
+  /playlists:
+    get:
+      description: The playlists the connected account owns or follows.
+      operationId: list-playlists
+      parameters:
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            format: int64
+            maximum: 50
+            minimum: 1
+            type: integer
+        - explode: false
+          in: query
+          name: offset
+          schema:
+            default: 0
+            format: int64
+            minimum: 0
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListPlaylistHit"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: List the playlists
+      tags:
+        - Playlists
+      x-mcp-class: read
+      x-mcp-tool: list_playlists
+      x-permission: library.read
+    post:
+      description: Creates a playlist in the connected account, private unless public is true, optionally with tracks.
+      operationId: create-playlist
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePlaylistInBody"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlaylistHit"
+          description: Created
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Create a playlist
+      tags:
+        - Playlists
+      x-mcp-class: write
+      x-mcp-tool: create_playlist
+      x-permission: library.write
+  /playlists/{id}:
+    get:
+      operationId: get-playlist
+      parameters:
+        - description: Playlist id or spotify:playlist:… URI.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Playlist id or spotify:playlist:… URI.
+            maxLength: 128
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlaylistHit"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Show a playlist
+      tags:
+        - Playlists
+      x-mcp-class: read
+      x-mcp-tool: get_playlist
+      x-permission: library.read
+    patch:
+      operationId: update-playlist
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 128
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePlaylistInBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlaylistHit"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Rename or describe a playlist
+      tags:
+        - Playlists
+      x-mcp-class: write
+      x-mcp-tool: update_playlist
+      x-permission: library.write
+  /playlists/{id}/items:
+    get:
+      operationId: list-playlist-items
+      parameters:
+        - description: Playlist id or spotify:playlist:… URI.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Playlist id or spotify:playlist:… URI.
+            maxLength: 128
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            format: int64
+            maximum: 50
+            minimum: 1
+            type: integer
+        - explode: false
+          in: query
+          name: offset
+          schema:
+            default: 0
+            format: int64
+            minimum: 0
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListEntry"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: List a playlist's tracks
+      tags:
+        - Playlists
+      x-mcp-class: read
+      x-mcp-tool: list_playlist_items
+      x-permission: library.read
+    post:
+      operationId: add-playlist-items
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 128
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EditPlaylistItemsInBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Add tracks to a playlist
+      tags:
+        - Playlists
+      x-mcp-class: write
+      x-mcp-tool: add_playlist_items
+      x-permission: library.write
+  /playlists/{id}/items/remove:
+    post:
+      operationId: remove-playlist-items
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 128
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RemovePlaylistItemsInBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Remove tracks from a playlist
+      tags:
+        - Playlists
+      x-mcp-class: destructive
+      x-mcp-tool: remove_playlist_items
+      x-permission: library.write
+  /plays:
+    get:
+      description: Recorded plays, newest first. Filter by time range, track, artist, album, context, device or text.
+      operationId: list-plays
+      parameters:
+        - description: Opaque cursor from a previous page's next_cursor.
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Opaque cursor from a previous page's next_cursor.
+            maxLength: 512
+            type: string
+        - description: Maximum items to return.
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Maximum items to return.
+            format: int64
+            maximum: 500
+            minimum: 1
+            type: integer
+        - description: Only plays that started at or after this time (RFC 3339).
+          explode: false
+          in: query
+          name: from
+          schema:
+            description: Only plays that started at or after this time (RFC 3339).
+            format: date-time
+            type: string
+        - description: Only plays that started before this time (RFC 3339).
+          explode: false
+          in: query
+          name: to
+          schema:
+            description: Only plays that started before this time (RFC 3339).
+            format: date-time
+            type: string
+        - explode: false
+          in: query
+          name: track_id
+          schema:
+            maxLength: 64
+            type: string
+        - explode: false
+          in: query
+          name: artist_id
+          schema:
+            maxLength: 64
+            type: string
+        - explode: false
+          in: query
+          name: album_id
+          schema:
+            maxLength: 64
+            type: string
+        - explode: false
+          in: query
+          name: context_id
+          schema:
+            maxLength: 64
+            type: string
+        - explode: false
+          in: query
+          name: device_id
+          schema:
+            maxLength: 64
+            type: string
+        - explode: false
+          in: query
+          name: source
+          schema:
+            enum:
+              - live
+              - recent
+              - import
+            type: string
+        - description: Text to find in the track, artist or album name.
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Text to find in the track, artist or album name.
+            maxLength: 200
+            type: string
+        - description: Only plays listened to for at least this long.
+          explode: false
+          in: query
+          name: min_listened_ms
+          schema:
+            description: Only plays listened to for at least this long.
+            format: int64
+            minimum: 0
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PagePlay"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: List the listening history
+      tags:
+        - History
+      x-mcp-class: read
+      x-mcp-tool: list_plays
+      x-permission: history.read
+  /plays/{id}:
+    delete:
+      description: Removes one recorded play, for example a track that played to an empty room. It cannot be undone.
+      operationId: delete-play
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+        - description: ETag of the revision being changed ("r<revision>"). Required for updates; * skips the check.
+          in: header
+          name: If-Match
+          schema:
+            description: ETag of the revision being changed ("r<revision>"). Required for updates; * skips the check.
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Delete a play from the history
+      tags:
+        - History
+      x-mcp-class: destructive
+      x-mcp-tool: delete_play
+      x-permission: history.write
+    get:
+      operationId: get-play
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Play"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Show one play
+      tags:
+        - History
+      x-mcp-class: read
+      x-mcp-tool: get_play
+      x-permission: history.read
+  /search:
+    get:
+      description: Searches Spotify's catalogue for tracks, artists, albums, playlists, episodes and shows. Spotify returns at most 10 results per type; use offset for more.
+      operationId: search
+      parameters:
+        - description: What to search for. Spotify's field filters work, for example artist:"Nina Simone" year:1965.
+          explode: false
+          in: query
+          name: q
+          required: true
+          schema:
+            description: What to search for. Spotify's field filters work, for example artist:"Nina Simone" year:1965.
+            maxLength: 300
+            minLength: 1
+            type: string
+        - description: "Comma-separated result types: track, artist, album, playlist, episode, show. Default track."
+          explode: false
+          in: query
+          name: types
+          schema:
+            description: "Comma-separated result types: track, artist, album, playlist, episode, show. Default track."
+            items:
+              type: string
+            type: array
+        - description: Results per type. Spotify allows at most 10.
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 10
+            description: Results per type. Spotify allows at most 10.
+            format: int64
+            maximum: 10
+            minimum: 1
+            type: integer
+        - explode: false
+          in: query
+          name: offset
+          schema:
+            default: 0
+            format: int64
+            maximum: 990
+            minimum: 0
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResult"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Search Spotify
+      tags:
+        - Search and library
+      x-mcp-class: read
+      x-mcp-tool: search
+      x-permission: library.read
+  /session:
+    get:
+      description: Returns the signed-in user, permissions and CSRF token, or authenticated=false. Also lists available sign-in methods.
+      operationId: get-session
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionBody"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security: []
+      summary: Describe the current caller
+      tags:
+        - Authentication
+      x-mcp-class: read
+      x-mcp-tool: whoami
+      x-permission: public
+  /spotify:
+    delete:
+      description: Forgets the saved authorisation and stops tracking. Recorded plays and statistics are kept.
+      operationId: disconnect-spotify
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Disconnect the Spotify account
+      tags:
+        - Spotify connection
+      x-permission: settings.write
+      x-reauth: true
+    get:
+      description: Whether a Spotify account is connected, which scopes it granted and when the authorisation expires. Tokens are never returned.
+      operationId: get-spotify-connection
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Connection"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Show the Spotify connection
+      tags:
+        - Spotify connection
+      x-permission: settings.read
+  /stats/breakdown:
+    get:
+      description: Listening time and plays per device, device type, context type, item kind (track or episode), source or platform.
+      operationId: stats-breakdown
+      parameters:
+        - description: A named range ending now. Default all. 7d means today and the six days before it.
+          explode: false
+          in: query
+          name: period
+          schema:
+            description: A named range ending now. Default all. 7d means today and the six days before it.
+            enum:
+              - today
+              - 7d
+              - 30d
+              - 90d
+              - 365d
+              - this_week
+              - this_month
+              - this_year
+              - all
+            type: string
+        - description: Start of the range (RFC 3339); overrides the period's start.
+          explode: false
+          in: query
+          name: from
+          schema:
+            description: Start of the range (RFC 3339); overrides the period's start.
+            format: date-time
+            type: string
+        - description: End of the range, exclusive (RFC 3339); default now.
+          explode: false
+          in: query
+          name: to
+          schema:
+            description: End of the range, exclusive (RFC 3339); default now.
+            format: date-time
+            type: string
+        - explode: false
+          in: query
+          name: by
+          schema:
+            default: device
+            enum:
+              - device
+              - device_type
+              - context_type
+              - kind
+              - source
+              - platform
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Breakdown"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Split listening by device, context, kind or source
+      tags:
+        - Statistics
+      x-mcp-class: read
+      x-mcp-tool: stats_breakdown
+      x-permission: history.read
+  /stats/discovery:
+    get:
+      description: Artists and tracks heard for the first time in the period, most played since first.
+      operationId: stats-discovery
+      parameters:
+        - description: A named range ending now. Default all. 7d means today and the six days before it.
+          explode: false
+          in: query
+          name: period
+          schema:
+            description: A named range ending now. Default all. 7d means today and the six days before it.
+            enum:
+              - today
+              - 7d
+              - 30d
+              - 90d
+              - 365d
+              - this_week
+              - this_month
+              - this_year
+              - all
+            type: string
+        - description: Start of the range (RFC 3339); overrides the period's start.
+          explode: false
+          in: query
+          name: from
+          schema:
+            description: Start of the range (RFC 3339); overrides the period's start.
+            format: date-time
+            type: string
+        - description: End of the range, exclusive (RFC 3339); default now.
+          explode: false
+          in: query
+          name: to
+          schema:
+            description: End of the range, exclusive (RFC 3339); default now.
+            format: date-time
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            default: 20
+            format: int64
+            maximum: 100
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Discovery"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: List newly discovered artists and tracks
+      tags:
+        - Statistics
+      x-mcp-class: read
+      x-mcp-tool: stats_discovery
+      x-permission: history.read
+  /stats/heatmap:
+    get:
+      description: When in the week the listening happens.
+      operationId: stats-heatmap
+      parameters:
+        - description: A named range ending now. Default all. 7d means today and the six days before it.
+          explode: false
+          in: query
+          name: period
+          schema:
+            description: A named range ending now. Default all. 7d means today and the six days before it.
+            enum:
+              - today
+              - 7d
+              - 30d
+              - 90d
+              - 365d
+              - this_week
+              - this_month
+              - this_year
+              - all
+            type: string
+        - description: Start of the range (RFC 3339); overrides the period's start.
+          explode: false
+          in: query
+          name: from
+          schema:
+            description: Start of the range (RFC 3339); overrides the period's start.
+            format: date-time
+            type: string
+        - description: End of the range, exclusive (RFC 3339); default now.
+          explode: false
+          in: query
+          name: to
+          schema:
+            description: End of the range, exclusive (RFC 3339); default now.
+            format: date-time
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Heatmap"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Show listening by weekday and hour
+      tags:
+        - Statistics
+      x-mcp-class: read
+      x-mcp-tool: stats_heatmap
+      x-permission: history.read
+  /stats/streaks:
+    get:
+      description: The current and the longest run of consecutive days with a play, and the busiest day.
+      operationId: stats-streaks
+      parameters:
+        - description: A named range ending now. Default all. 7d means today and the six days before it.
+          explode: false
+          in: query
+          name: period
+          schema:
+            description: A named range ending now. Default all. 7d means today and the six days before it.
+            enum:
+              - today
+              - 7d
+              - 30d
+              - 90d
+              - 365d
+              - this_week
+              - this_month
+              - this_year
+              - all
+            type: string
+        - description: Start of the range (RFC 3339); overrides the period's start.
+          explode: false
+          in: query
+          name: from
+          schema:
+            description: Start of the range (RFC 3339); overrides the period's start.
+            format: date-time
+            type: string
+        - description: End of the range, exclusive (RFC 3339); default now.
+          explode: false
+          in: query
+          name: to
+          schema:
+            description: End of the range, exclusive (RFC 3339); default now.
+            format: date-time
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Streaks"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Show listening streaks
+      tags:
+        - Statistics
+      x-mcp-class: read
+      x-mcp-tool: stats_streaks
+      x-permission: history.read
+  /stats/summary:
+    get:
+      description: Plays, listening time, different tracks, artists and albums, skips, active days and what was new.
+      operationId: stats-summary
+      parameters:
+        - description: A named range ending now. Default all. 7d means today and the six days before it.
+          explode: false
+          in: query
+          name: period
+          schema:
+            description: A named range ending now. Default all. 7d means today and the six days before it.
+            enum:
+              - today
+              - 7d
+              - 30d
+              - 90d
+              - 365d
+              - this_week
+              - this_month
+              - this_year
+              - all
+            type: string
+        - description: Start of the range (RFC 3339); overrides the period's start.
+          explode: false
+          in: query
+          name: from
+          schema:
+            description: Start of the range (RFC 3339); overrides the period's start.
+            format: date-time
+            type: string
+        - description: End of the range, exclusive (RFC 3339); default now.
+          explode: false
+          in: query
+          name: to
+          schema:
+            description: End of the range, exclusive (RFC 3339); default now.
+            format: date-time
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Summary"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Summarise listening in a period
+      tags:
+        - Statistics
+      x-mcp-class: read
+      x-mcp-tool: stats_summary
+      x-permission: history.read
+  /stats/timeline:
+    get:
+      description: Plays and listening time per day, week, month or year. Weeks start on Monday.
+      operationId: stats-timeline
+      parameters:
+        - description: A named range ending now. Default all. 7d means today and the six days before it.
+          explode: false
+          in: query
+          name: period
+          schema:
+            description: A named range ending now. Default all. 7d means today and the six days before it.
+            enum:
+              - today
+              - 7d
+              - 30d
+              - 90d
+              - 365d
+              - this_week
+              - this_month
+              - this_year
+              - all
+            type: string
+        - description: Start of the range (RFC 3339); overrides the period's start.
+          explode: false
+          in: query
+          name: from
+          schema:
+            description: Start of the range (RFC 3339); overrides the period's start.
+            format: date-time
+            type: string
+        - description: End of the range, exclusive (RFC 3339); default now.
+          explode: false
+          in: query
+          name: to
+          schema:
+            description: End of the range, exclusive (RFC 3339); default now.
+            format: date-time
+            type: string
+        - description: "Step size. Default: chosen from the length of the range."
+          explode: false
+          in: query
+          name: bucket
+          schema:
+            description: "Step size. Default: chosen from the length of the range."
+            enum:
+              - day
+              - week
+              - month
+              - year
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Timeline"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Show listening over time
+      tags:
+        - Statistics
+      x-mcp-class: read
+      x-mcp-tool: stats_timeline
+      x-permission: history.read
+  /stats/top:
+    get:
+      description: Ranks by plays, listening time or skips. A play counts for every artist credited on the track.
+      operationId: stats-top
+      parameters:
+        - description: A named range ending now. Default all. 7d means today and the six days before it.
+          explode: false
+          in: query
+          name: period
+          schema:
+            description: A named range ending now. Default all. 7d means today and the six days before it.
+            enum:
+              - today
+              - 7d
+              - 30d
+              - 90d
+              - 365d
+              - this_week
+              - this_month
+              - this_year
+              - all
+            type: string
+        - description: Start of the range (RFC 3339); overrides the period's start.
+          explode: false
+          in: query
+          name: from
+          schema:
+            description: Start of the range (RFC 3339); overrides the period's start.
+            format: date-time
+            type: string
+        - description: End of the range, exclusive (RFC 3339); default now.
+          explode: false
+          in: query
+          name: to
+          schema:
+            description: End of the range, exclusive (RFC 3339); default now.
+            format: date-time
+            type: string
+        - description: What to rank. contexts are the playlists, albums and artists playback was started from.
+          explode: false
+          in: query
+          name: kind
+          schema:
+            default: tracks
+            description: What to rank. contexts are the playlists, albums and artists playback was started from.
+            enum:
+              - tracks
+              - artists
+              - albums
+              - contexts
+            type: string
+        - explode: false
+          in: query
+          name: by
+          schema:
+            default: plays
+            enum:
+              - plays
+              - time
+              - skips
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            default: 20
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Top"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Rank the most played tracks, artists, albums or contexts
+      tags:
+        - Statistics
+      x-mcp-class: read
+      x-mcp-tool: stats_top
+      x-permission: history.read
+  /tokens:
+    get:
+      description: Lists your active tokens. Values are never returned.
+      operationId: list-tokens
+      parameters:
+        - description: List every user's tokens (needs users.manage).
+          explode: false
+          in: query
+          name: all
+          schema:
+            description: List every user's tokens (needs users.manage).
+            type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListOutBody"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: List API tokens
+      tags:
+        - API tokens
+      x-permission: tokens.manage
+    post:
+      description: Returns the token value once. A token can never do more than its creator; its effective permissions shrink if the owner's role changes.
+      operationId: create-token
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateInBody"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenCreated"
+          description: Created
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Create an API token
+      tags:
+        - API tokens
+      x-permission: tokens.manage
+      x-reauth: true
+  /tokens/{id}:
+    delete:
+      description: Takes effect immediately.
+      operationId: revoke-token
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Revoke an API token
+      tags:
+        - API tokens
+      x-permission: tokens.manage
+    get:
+      operationId: get-token
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Token"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Get an API token's metadata
+      tags:
+        - API tokens
+      x-permission: tokens.manage
+  /tracker:
+    get:
+      description: Whether PlayHead is recording plays, when it last reached Spotify and why it is not polling when it is not.
+      operationId: get-tracker-status
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Status"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Show the tracker's health
+      tags:
+        - Tracker
+      x-mcp-class: read
+      x-mcp-tool: get_tracker_status
+      x-permission: playback.read
+  /tracker/pause:
+    post:
+      description: Pauses tracking until it is resumed. The open play is closed; nothing is recorded while paused.
+      operationId: pause-tracker
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Status"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Stop recording plays
+      tags:
+        - Tracker
+      x-permission: settings.write
+  /tracker/resume:
+    post:
+      operationId: resume-tracker
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Status"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Record plays again
+      tags:
+        - Tracker
+      x-permission: settings.write
+  /tracks/{id}:
+    get:
+      operationId: get-track
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrackDetail"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Show a track and how much it was played
+      tags:
+        - Catalogue
+      x-mcp-class: read
+      x-mcp-tool: get_track
+      x-permission: history.read
+  /users:
+    get:
+      operationId: list-users
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListOutBody1"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: List users
+      tags:
+        - Users
+      x-permission: users.manage
+    post:
+      operationId: create-user
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateInBody1"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+          description: Created
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Create a user
+      tags:
+        - Users
+      x-permission: users.manage
+      x-reauth: true
+  /users/{id}:
+    delete:
+      description: Also removes the user's sessions, tokens and single sign-on links.
+      operationId: delete-user
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Delete a user
+      tags:
+        - Users
+      x-permission: users.manage
+      x-reauth: true
+    get:
+      operationId: get-user
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Get a user
+      tags:
+        - Users
+      x-permission: users.manage
+    patch:
+      operationId: update-user
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+        - description: ETag of the revision being changed ("r<revision>"). Required for updates; * skips the check.
+          in: header
+          name: If-Match
+          schema:
+            description: ETag of the revision being changed ("r<revision>"). Required for updates; * skips the check.
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateInBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Update a user
+      tags:
+        - Users
+      x-permission: users.manage
+      x-reauth: true
+security:
+  - session: []
+  - bearer: []
+servers:
+  - url: /api/v1
