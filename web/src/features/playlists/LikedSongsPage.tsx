@@ -1,3 +1,4 @@
+import * as React from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { Heart, Play } from 'lucide-react'
 import { PageContainer, PageHeader } from '@/components/shell/PageHeader'
@@ -7,13 +8,13 @@ import { usePlay } from '@/features/playback/commands'
 import { TrackList, TrackRow } from '@/features/playback/TrackRow'
 import { likedInfiniteQuery } from '@/lib/api/queries'
 import { formatClock, formatDate } from '@/lib/format'
-import { playableUris } from '@/lib/playback'
+import { playableUrisFrom } from '@/lib/playback'
 import { can, useSession } from '@/lib/session'
 import { spotifyHint } from '@/lib/spotify'
 
 /**
  * LikedSongsPage: the saved tracks, newest first. Spotify has no context URI for
- * them, so playing sends the loaded tracks as a list (the first 100 from the chosen one).
+ * them, so playing sends the loaded tracks as a list (the first 100 playable ones from the chosen one, loading more pages when needed).
  */
 export function LikedSongsPage() {
   const { data: session } = useSession()
@@ -23,6 +24,23 @@ export function LikedSongsPage() {
   const entries = q.data?.pages.flatMap((p) => p.items) ?? []
   const total = q.data?.pages[0]?.total
   const play = usePlay()
+  const [starting, setStarting] = React.useState(false)
+
+  // Fetches the pages beyond those on screen that a 100-track list needs, then plays.
+  const playFrom = async (i: number) => {
+    setStarting(true)
+    try {
+      const uris = await playableUrisFrom(entries, i, async () => {
+        if (!q.hasNextPage) return undefined
+        const r = await q.fetchNextPage()
+        return r.data?.pages.flatMap((p) => p.items)
+      })
+      if (uris.length > 0) play.mutate({ uris })
+    } finally {
+      setStarting(false)
+    }
+  }
+  const busy = play.isPending || starting
 
   return (
     <PageContainer>
@@ -32,7 +50,7 @@ export function LikedSongsPage() {
         description={total !== undefined ? `${total} ${total === 1 ? 'track' : 'tracks'} saved in your Spotify library.` : 'The tracks you have saved in Spotify.'}
         actions={
           canControl && (
-            <Button variant="primary" onClick={() => play.mutate({ uris: playableUris(entries, 0) })} disabled={play.isPending || entries.length === 0}>
+            <Button variant="primary" onClick={() => void playFrom(0)} disabled={busy || entries.length === 0}>
               <Play aria-hidden="true" /> Play liked songs
             </Button>
           )
@@ -71,7 +89,7 @@ export function LikedSongsPage() {
                 }
                 actions={
                   canControl &&
-                  t.kind !== 'local' && <IconButton label={`Play ${t.name} from liked songs`} icon={<Play />} tooltipSide="left" disabled={play.isPending} onClick={() => play.mutate({ uris: playableUris(entries, i) })} />
+                  t.kind !== 'local' && <IconButton label={`Play ${t.name} from liked songs`} icon={<Play />} tooltipSide="left" disabled={busy} onClick={() => void playFrom(i)} />
                 }
               />
             ))}

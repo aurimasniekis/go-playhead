@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { connectSpotify, expect, expectAccessible, expectNoPageScroll, isPhone, signIn, test } from './fixtures'
 
 test.beforeEach(async ({ page }) => {
@@ -38,6 +39,7 @@ test('the mini player shows away from Now playing and controls playback', async 
   await expect(mini.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 15_000 })
 
   // Neither the tab bar nor the bar itself covers the end of the page.
+  await squeeze(page)
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
   const box = (await mini.boundingBox())!
   const main = (await page.locator('main').boundingBox())!
@@ -56,8 +58,22 @@ test('the mini player shows away from Now playing and controls playback', async 
   await expect(page.getByRole('region', { name: 'Mini player' })).toHaveCount(0)
 })
 
+/**
+ * squeeze makes the viewport short enough that the page scrolls (the seeded
+ * library has only four tracks), so the room reserved under the content
+ * matters; without it the last row would end behind the bar.
+ */
+async function squeeze(page: Page, height = 360) {
+  const size = page.viewportSize()!
+  await page.setViewportSize({ width: size.width, height })
+  const scrolls = await page.evaluate(() => document.documentElement.scrollHeight > document.documentElement.clientHeight)
+  expect(scrolls, 'the page scrolls, so the reserved space is exercised').toBe(true)
+}
+
 test('the last row of a page stays clear of the mini player', async ({ page }) => {
   await page.goto('/liked')
+  await expect(page.getByRole('list', { name: 'Liked songs' }).getByRole('listitem')).toHaveCount(4)
+  await squeeze(page)
   const mini = page.getByRole('region', { name: 'Mini player' })
   await expect(mini).toBeVisible()
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
@@ -74,6 +90,7 @@ for (const v of [
     test.skip(info.project.name !== 'phone', 'phone shapes only')
     await page.setViewportSize(v)
     await page.goto('/liked')
+    await expect(page.getByRole('list', { name: 'Liked songs' }).getByRole('listitem')).toHaveCount(4)
     const mini = page.getByRole('region', { name: 'Mini player' })
     await expect(mini).toBeVisible()
     await expectNoPageScroll(page)
@@ -85,11 +102,11 @@ for (const v of [
       expect(r.x + r.width, 'a control stays on screen').toBeLessThanOrEqual(v.width)
       expect(r.width).toBeGreaterThanOrEqual(40)
     }
-    const last = (await page.getByRole('list', { name: 'Liked songs' }).getByRole('listitem').last().boundingBox())
+    await squeeze(page, v.height - 200)
+    const bar2 = (await mini.boundingBox())!
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
     const after = (await page.getByRole('list', { name: 'Liked songs' }).getByRole('listitem').last().boundingBox())!
-    expect(last).not.toBeNull()
-    expect(after.y + after.height).toBeLessThanOrEqual(bar.y)
+    expect(after.y + after.height).toBeLessThanOrEqual(bar2.y)
   })
 }
 

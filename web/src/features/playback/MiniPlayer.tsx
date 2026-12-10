@@ -19,7 +19,7 @@ const HEIGHT = 60
 /**
  * MiniPlayer: a compact bar fixed at the bottom of every page but Now playing,
  * while something plays or is paused. It reads the same playback query as Now
- * playing (one cache entry, kept fresh by the live change stream), and tapping
+ * playing (one cache entry, kept fresh by the live change stream, so it does not poll), and tapping
  * it opens Now playing.
  */
 export function MiniPlayer({ sidebarWidth }: { sidebarWidth?: string }) {
@@ -33,7 +33,7 @@ function Bar({ path, sidebarWidth }: { path: string; sidebarWidth?: string }) {
   const canRead = can(session, 'playback.read')
   const canControl = can(session, 'playback.control')
   const mobile = useLayoutMode() === 'mobile'
-  const { data: np } = useQuery({ ...playbackQuery, enabled: canRead })
+  const { data: np } = useQuery({ ...playbackQuery, enabled: canRead, refetchInterval: false })
   const shown = canRead && miniPlayerShown(path, np)
 
   // The page reserves room for the bar through this variable while it is on screen.
