@@ -6,14 +6,7 @@ generated from Conventional Commits by the release workflow.
 
 ## [Unreleased]
 
-### Documentation
-
-- A documentation site (VitePress, published to GitHub Pages) built from the guides in `docs/guides`, with the HTTP API
-  reference generated from `api/openapi.yaml`, and a rewritten README.
-- The release archives include the guides.
-- The release workflow pins GoReleaser to an exact version.
-
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-10
 
 The first release. Nothing in it has run against the real Spotify or a real Pulse server yet; see "Known limits" in
 the [README](README.md).
@@ -59,6 +52,13 @@ the [README](README.md).
 
 - Release archives for Linux, macOS and Windows (amd64 and arm64) with checksums, and a multi-architecture
   container image on `ghcr.io/aurimasniekis/playhead` and `docker.io/aurimasniekis/playhead`.
+
+### Documentation
+
+- A documentation site (VitePress, published to GitHub Pages) built from the guides in `docs/guides`, with the HTTP API
+  reference generated from `api/openapi.yaml`, and a rewritten README.
+- The release archives include the guides.
+- The release workflow pins GoReleaser to an exact version.
 
 [Unreleased]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/aurimasniekis/go-playhead/releases/tag/v0.1.0
