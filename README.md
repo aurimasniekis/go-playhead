@@ -135,8 +135,8 @@ make gen        # regenerate the OpenAPI document, the web client types and the 
 make site       # build the documentation site
 ```
 
-Tests run offline against [`internal/spotifytest`](internal/spotifytest). See [AGENTS.md](AGENTS.md) for the layout and the
-rules, [CONTRIBUTING.md](CONTRIBUTING.md) for the short version, [CHANGELOG.md](CHANGELOG.md) for what changed and
+Tests run offline against [`internal/spotifytest`](internal/spotifytest). See [CONTRIBUTING.md](CONTRIBUTING.md) for the
+rules, [docs/DECISIONS.md](docs/DECISIONS.md) for the design choices, [CHANGELOG.md](CHANGELOG.md) for what changed and
 [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## License

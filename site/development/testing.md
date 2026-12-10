@@ -1,8 +1,7 @@
 # Building and testing
 
-The working rules for the repository (conventions, layout, what a change must keep true) are in `AGENTS.md` at the root of
-the source tree, and [CONTRIBUTING.md](https://github.com/aurimasniekis/go-playhead/blob/main/CONTRIBUTING.md) is the short
-version. This page is the practical part: what to install and which command checks what.
+The working rules for the repository are in
+[CONTRIBUTING.md](https://github.com/aurimasniekis/go-playhead/blob/main/CONTRIBUTING.md). This page is the practical part: what to install and which command checks what.
 
 ## Requirements
 

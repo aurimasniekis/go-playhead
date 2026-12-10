@@ -1,7 +1,7 @@
 # Decisions
 
 The choices that shape PlayHead, and why. They are written down so that a change that goes against one is made on
-purpose. The rules for working in the code are in [AGENTS.md](../AGENTS.md).
+purpose. The rules for working in the code are in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## One binary, one SQLite file
 

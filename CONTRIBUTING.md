@@ -1,6 +1,6 @@
 # Contributing to PlayHead
 
-- Read [`AGENTS.md`](AGENTS.md) first. It has the ground rules, the code layout and the conventions.
+- Read [`docs/DECISIONS.md`](docs/DECISIONS.md) first. It has the choices that shape the code and why.
 - Commits follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/). Add a
   [`CHANGELOG.md`](CHANGELOG.md) entry under **Unreleased** for a change that users notice.
 - `make check` must pass. It runs `go vet`, golangci-lint, the gofmt check, the Go tests with the race detector,
