@@ -138,6 +138,7 @@ test('a playlist: search, artist filter and play-filtered cover the whole playli
 })
 
 for (const v of [
+  { width: 430, height: 740 },
   { width: 390, height: 664 },
   { width: 320, height: 568 },
 ]) {

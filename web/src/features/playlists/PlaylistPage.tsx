@@ -33,10 +33,10 @@ export function PlaylistPage({ id }: { id: string }) {
   const qc = useQueryClient()
   const meta = useQuery({ ...playlistQuery(id), enabled: canRead })
   const items = useInfiniteQuery({ ...playlistItemsInfiniteQuery(id), enabled: canRead })
-  useFirstPageOnLeave(playlistItemsInfiniteQuery(id).queryKey)
   const entries = React.useMemo(() => items.data?.pages.flatMap((p) => p.items) ?? [], [items.data])
   const total = items.data?.pages[0]?.total ?? meta.data?.total
   const { shown, filtering, read, bar } = useTrackFilter(items, entries, total)
+  useFirstPageOnLeave(playlistItemsInfiniteQuery(id).queryKey, read.auto)
   const play = usePlay()
   const waiting = play.isPending || read.loading
   const [removing, setRemoving] = React.useState<PlaylistEntry>()
@@ -85,7 +85,7 @@ export function PlaylistPage({ id }: { id: string }) {
             ))}
           </div>
         )}
-        {items.isError && (
+        {items.isError && !items.data && (
           <div>
             <ErrorState title="Could not load this playlist" error={items.error} onRetry={() => void items.refetch()} />
             {spotifyHint(items.error) && <p className="pb-6 text-center text-[13px] text-muted">{spotifyHint(items.error)}</p>}
@@ -120,7 +120,7 @@ export function PlaylistPage({ id }: { id: string }) {
                 meta={
                   <>
                     <span className="block">{formatClock(t.duration_ms)}</span>
-                    {t.added_at && <span className="block max-[429px]:hidden">Added {formatDate(t.added_at)}</span>}
+                    {t.added_at && <span className="block max-[439px]:hidden">Added {formatDate(t.added_at)}</span>}
                   </>
                 }
                 actions={

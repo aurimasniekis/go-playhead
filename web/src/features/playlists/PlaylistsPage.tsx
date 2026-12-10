@@ -27,10 +27,10 @@ export function PlaylistsPage() {
   const ls = useLibrarySearch()
   const owner = ls.search.owner ?? ''
   const filtering = ls.text.trim() !== '' || owner !== ''
-  useFirstPageOnLeave(playlistsInfiniteQuery.queryKey)
   // The whole-list read starts from the text the URL holds (after the typing pause); until then Play-like actions have nothing to wait for, but the tally says it is still reading.
   const reading = ls.committed.trim() !== '' || owner !== ''
   const r = useLoadAll(q, items.length, reading)
+  useFirstPageOnLeave(playlistsInfiniteQuery.queryKey, r.auto)
   const read = { ...r, loading: r.loading || (filtering && !reading && !!q.hasNextPage && items.length < MAX_FILTER_ENTRIES) }
   const shown = React.useMemo(() => filterPlaylists(items, ls.text, owner), [items, ls.text, owner])
   const owners = React.useMemo(() => ownerOptions(items), [items])
@@ -58,7 +58,7 @@ export function PlaylistsPage() {
             ))}
           </div>
         )}
-        {q.isError && (
+        {q.isError && !q.data && (
           <div>
             <ErrorState title="Could not load playlists" error={q.error} onRetry={() => void q.refetch()} />
             {spotifyHint(q.error) && <p className="pb-6 text-center text-[13px] text-muted">{spotifyHint(q.error)}</p>}

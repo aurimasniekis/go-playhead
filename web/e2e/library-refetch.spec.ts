@@ -116,8 +116,51 @@ test('a 429 pauses the read for its Retry-After and goes on', async ({ page }) =
     })
   })
   await page.goto('/liked?artist=Aurora+Lane')
+  // While the pause runs the loaded rows stay and there is no full-page error (its Try again would re-read every loaded page unpaced).
+  await expect(page.getByText(/Spotify asked to slow down/).first()).toBeAttached({ timeout: 15_000 })
+  await expect(page.getByText('Could not load liked songs')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0)
+  await expect(items(page, 'Liked songs').first()).toBeVisible()
   await expect(page.getByText('200 of 1000 tracks')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText('Could not load liked songs')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0)
   expect(refused).toBe(true)
   expect(seen.filter((s) => s.offset === 300).length).toBe(2) // refused once, then read
+})
+
+test('focusing the window after the data is stale does not read the loaded pages again', async ({ page }) => {
+  const seen = count(page, '/library/tracks')
+  await page.clock.install()
+  await page.goto('/liked?artist=Aurora+Lane')
+  await expect(page.getByText('200 of 1000 tracks')).toBeVisible()
+  expect(seen).toHaveLength(20)
+  await page.clock.fastForward(20_000) // past the 15 s stale time
+  seen.length = 0
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('focus'))
+    window.dispatchEvent(new Event('online'))
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await page.waitForTimeout(1500)
+  expect(seen).toHaveLength(0)
+})
+
+test('Back to an unfiltered list keeps the rows the user loaded', async ({ page }) => {
+  const seen = count(page, '/library/tracks')
+  await page.clock.install()
+  await page.goto('/liked')
+  for (let n = 100; n <= 300; n += 50) {
+    await page.getByRole('button', { name: 'Load more' }).click()
+    await expect(items(page, 'Liked songs')).toHaveCount(n)
+  }
+  await page.getByRole('link', { name: 'Playlists', exact: true }).first().click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Playlists' })).toBeVisible()
+  await page.clock.fastForward(20_000)
+  seen.length = 0
+  await page.goBack()
+  await expect(items(page, 'Liked songs')).toHaveCount(300)
+  await page.waitForTimeout(1500)
+  await expect(items(page, 'Liked songs')).toHaveCount(300)
+  // Stale, so the six pages the user loaded are read again (as before the filter existed): one each, nothing more.
+  expect(seen.map((s) => s.offset)).toEqual([0, 50, 100, 150, 200, 250])
 })

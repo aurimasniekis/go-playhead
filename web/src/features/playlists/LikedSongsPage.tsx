@@ -25,10 +25,10 @@ export function LikedSongsPage() {
   const canRead = can(session, 'library.read')
   const canControl = can(session, 'playback.control')
   const q = useInfiniteQuery({ ...likedInfiniteQuery, enabled: canRead })
-  useFirstPageOnLeave(likedInfiniteQuery.queryKey)
   const entries = React.useMemo(() => q.data?.pages.flatMap((p) => p.items) ?? [], [q.data])
   const total = q.data?.pages[0]?.total
   const { shown, filtering, read, bar } = useTrackFilter(q, entries, total)
+  useFirstPageOnLeave(likedInfiniteQuery.queryKey, read.auto)
   const play = usePlay()
   const [starting, setStarting] = React.useState(false)
 
@@ -73,7 +73,7 @@ export function LikedSongsPage() {
             ))}
           </div>
         )}
-        {q.isError && (
+        {q.isError && !q.data && (
           <div>
             <ErrorState title="Could not load liked songs" error={q.error} onRetry={() => void q.refetch()} />
             {spotifyHint(q.error) && <p className="pb-6 text-center text-[13px] text-muted">{spotifyHint(q.error)}</p>}
@@ -115,7 +115,7 @@ export function LikedSongsPage() {
                 meta={
                   <>
                     <span className="block">{formatClock(t.duration_ms)}</span>
-                    {t.added_at && <span className="block max-[429px]:hidden">Liked {formatDate(t.added_at)}</span>}
+                    {t.added_at && <span className="block max-[439px]:hidden">Liked {formatDate(t.added_at)}</span>}
                   </>
                 }
                 actions={

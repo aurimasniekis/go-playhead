@@ -1,8 +1,8 @@
 import * as React from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { useQueryClient, type QueryKey, type UseInfiniteQueryResult } from '@tanstack/react-query'
+import { useQueryClient, type InfiniteData, type QueryKey, type UseInfiniteQueryResult } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api/client'
-import { trimToFirstPage } from '@/lib/library-pages'
+import { trimToPages } from '@/lib/library-pages'
 import { useDebouncedCallback } from '@/lib/debounce'
 import type { PlaylistEntry } from '@/lib/api/types'
 import { albumOptions, artistOptions, filterEntries, isFiltering, MAX_FILTER_ENTRIES, MAX_RATE_LIMIT_RETRIES, PAGE_GAP_MS, type LibrarySearch } from '@/lib/library-filter'
@@ -71,13 +71,21 @@ export function useLibrarySearch() {
 }
 
 /**
- * useFirstPageOnLeave trims an infinite query to its first page when the screen goes away (or the key changes).
- * A filter leaves dozens of pages loaded; without this the next visit, once stale, would read every one of them again.
+ * useFirstPageOnLeave trims an infinite query when the screen goes away (or the key changes): to the pages the user
+ * loaded by hand ("Load more"), dropping the ones a filter read on top. Those can be dozens, and the next visit, once
+ * stale, would read every one of them again; the pages the user asked for stay, so Back keeps their place.
+ * `auto` counts the pages the whole-list read fetched (see useLoadAll).
  */
-export function useFirstPageOnLeave(key: QueryKey) {
+export function useFirstPageOnLeave(key: QueryKey, auto: React.RefObject<number>) {
   const qc = useQueryClient()
   const k = JSON.stringify(key)
-  React.useEffect(() => () => trimToFirstPage(qc, JSON.parse(k) as QueryKey), [qc, k])
+  React.useEffect(
+    () => () => {
+      const keep = (qc.getQueryData<InfiniteData<unknown>>(JSON.parse(k) as QueryKey)?.pages.length ?? 1) - auto.current
+      trimToPages(qc, JSON.parse(k) as QueryKey, keep)
+    },
+    [qc, k, auto],
+  )
 }
 
 /** retryAfterMs reads how long Spotify wants PlayHead to wait from a 429 (1 to 60 s; 5 s when it does not say). */
@@ -96,22 +104,31 @@ export function useLoadAll(q: Pick<UseInfiniteQueryResult, 'hasNextPage' | 'isFe
   const capped = loaded >= MAX_FILTER_ENTRIES
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, isPending, fetchNextPage, error } = q
   const tries = React.useRef(0)
+  const auto = React.useRef(0) // pages this read fetched, as opposed to the ones the user asked for
+  const fetching = React.useRef(false) // the last page was asked for by the read (it counts once it arrives)
+  const was = React.useRef(loaded)
   const rateLimited = isFetchNextPageError && error instanceof ApiError && error.status === 429
   const pausing = rateLimited && tries.current < MAX_RATE_LIMIT_RETRIES
   const delay = pausing ? retryAfterMs(error) : PAGE_GAP_MS
   React.useEffect(() => {
     tries.current = 0 // a page arrived: the rate limit let go
+    if (loaded < was.current) auto.current = 0 // the list was trimmed or reloaded: what was read is gone
+    else if (loaded > was.current && fetching.current) auto.current += 1
+    if (loaded !== was.current) fetching.current = false
+    was.current = loaded
   }, [loaded])
   React.useEffect(() => {
     if (!active || isPending || !hasNextPage || isFetchingNextPage || capped) return
     if (isFetchNextPageError && !pausing) return
     const t = setTimeout(() => {
       if (pausing) tries.current += 1
+      fetching.current = true
       void fetchNextPage()
     }, delay)
     return () => clearTimeout(t)
   }, [active, isPending, hasNextPage, isFetchingNextPage, isFetchNextPageError, pausing, delay, capped, loaded, fetchNextPage])
   return {
+    auto,
     /** Still reading pages for the filter. */
     loading: active && hasNextPage && !capped && (!isFetchNextPageError || pausing),
     /** Waiting out a Spotify rate limit before the next page. */
@@ -121,6 +138,7 @@ export function useLoadAll(q: Pick<UseInfiniteQueryResult, 'hasNextPage' | 'isFe
     failed: active && hasNextPage && isFetchNextPageError && !pausing,
     retry: () => {
       tries.current = 0
+      fetching.current = true
       void fetchNextPage()
     },
   }

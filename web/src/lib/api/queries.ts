@@ -186,8 +186,16 @@ export const searchQuery = (q: string) =>
 
 export const PLAYLIST_PAGE = 50
 
+/**
+ * The library lists are infinite queries a filter fills with dozens of pages. React Query would re-read every loaded
+ * page back to back (through Spotify's shared rate limit) when the window regains focus or the network returns, so
+ * these two refetches are off; a screen visit and a live change still refresh the list.
+ */
+const NO_AUTO_REFETCH = { refetchOnWindowFocus: false, refetchOnReconnect: false } as const
+
 export const playlistsInfiniteQuery = infiniteQueryOptions({
   queryKey: [...qk.playlists, 'list'] as const,
+  ...NO_AUTO_REFETCH,
   initialPageParam: 0,
   queryFn: ({ pageParam, signal }) => api<PlaylistPage>('/playlists', { query: { limit: PLAYLIST_PAGE, offset: pageParam }, signal }),
   getNextPageParam: (last) => last.next_offset ?? undefined,
@@ -204,6 +212,7 @@ export const playlistQuery = (id: string) =>
 export const playlistItemsInfiniteQuery = (id: string) =>
   infiniteQueryOptions({
     queryKey: [...qk.playlists, 'items', id] as const,
+    ...NO_AUTO_REFETCH,
     initialPageParam: 0,
     queryFn: ({ pageParam, signal }) => api<PlaylistEntries>(`/playlists/${encodeURIComponent(id)}/items`, { query: { limit: PLAYLIST_PAGE, offset: pageParam }, signal }),
     getNextPageParam: (last) => last.next_offset ?? undefined,
@@ -213,6 +222,7 @@ export const playlistItemsInfiniteQuery = (id: string) =>
 /** The saved (liked) tracks, newest first. */
 export const likedInfiniteQuery = infiniteQueryOptions({
   queryKey: [...qk.liked, 'list'] as const,
+  ...NO_AUTO_REFETCH,
   initialPageParam: 0,
   queryFn: ({ pageParam, signal }) => api<PlaylistEntries>('/library/tracks', { query: { limit: PLAYLIST_PAGE, offset: pageParam }, signal }),
   getNextPageParam: (last) => last.next_offset ?? undefined,

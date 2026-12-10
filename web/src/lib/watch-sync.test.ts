@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query'
-import { applyChanges } from './watch-sync'
+import { applyChanges, resetAll } from './watch-sync'
 import type { ChangeEvent } from './watch'
 
 const ev = (kind: string, id = 'x_1'): ChangeEvent => ({ seq: 1, kind, id, action: 'updated', at: '2026-12-08T09:00:00Z' }) as ChangeEvent
@@ -43,5 +43,21 @@ describe('applyChanges', () => {
 
   it('combines the queries of every kind in a batch', () => {
     expect(invalidated(ALL, [ev('playback'), ev('import')])).toEqual(['["imports","list"]', '["playback","devices"]', '["playback","now"]'])
+  })
+})
+
+describe('resetAll', () => {
+  it('sends the paged library lists back to their first page and marks everything but the session stale', () => {
+    const qc = new QueryClient()
+    const d = { pages: ['a', 'b', 'c'], pageParams: [0, 50, 100] }
+    qc.setQueryData(['session'], { ok: true })
+    qc.setQueryData(['liked', 'list'], d)
+    qc.setQueryData(['playlists', 'items', 'big'], d)
+    qc.setQueryData(['playlists', 'one', 'big'], { ok: true })
+    resetAll(qc)
+    expect(qc.getQueryData<typeof d>(['liked', 'list'])?.pages).toEqual(['a'])
+    expect(qc.getQueryData<typeof d>(['playlists', 'items', 'big'])?.pages).toEqual(['a'])
+    expect(qc.getQueryState(['session'])?.isInvalidated).toBe(false)
+    expect(qc.getQueryState(['liked', 'list'])?.isInvalidated).toBe(true)
   })
 })
