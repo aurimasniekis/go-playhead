@@ -6,6 +6,8 @@ generated from Conventional Commits by the release workflow.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-10
+
 ### Fixed
 
 - A seek on another device now reaches the change stream, so the mini player's progress follows it within a poll instead
@@ -71,5 +73,6 @@ the [README](README.md).
 - The release archives include the guides.
 - The release workflow pins GoReleaser to an exact version.
 
-[Unreleased]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/aurimasniekis/go-playhead/releases/tag/v0.1.0
