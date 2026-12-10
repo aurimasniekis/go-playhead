@@ -27,7 +27,7 @@ The stack and structure were adapted from `../orbit`; copy patterns from it, do 
 
 ## Layout
 - `cmd/playhead`: commands (`serve`, `admin`, `mcp`, `config`, `migrate`, `backup`, `restore`, `healthcheck`,
-  `openapi`). `cmd/fakespotify`: a stand-in Spotify for running by hand.
+  `openapi`). `cmd/fakespotify`: a stand-in Spotify for running by hand and for `web/e2e`.
 - `internal/app`: wiring. Feature slices are the **explicit ordered `features` list in `wire.go`** (`core`, `spotify`,
   `tracker`, `oauth`); each names the slices it `needs`. No `init()` registration. A slice's `wire` function adds its
   services, its operations (`registrars`), its jobs (fixed interval) and runners (long-lived loops); with a nil `App`

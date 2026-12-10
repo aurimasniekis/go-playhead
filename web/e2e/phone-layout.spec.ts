@@ -27,6 +27,10 @@ async function expectAbovePrimaryNav(page: Page) {
     expect(box!.y, 'target starts on screen').toBeGreaterThanOrEqual(0)
     expect(box!.y + box!.height, 'target ends above the tab bar').toBeLessThanOrEqual(nav!.y)
   }
+  // The large title is visually hidden on short landscape (the compact bar stands in); never both at once.
+  const compact = await page.locator('[data-compact-title][data-shown]').count()
+  const h1 = await page.getByRole('heading', { level: 1 }).first().evaluate((el) => getComputedStyle(el).opacity)
+  expect(compact === 0 || h1 === '0', 'the title is not doubled at scroll 0').toBe(true)
   // The elapsed and total time under the seek bar are part of it.
   const times = await page.locator('main [aria-hidden=true].tabular').last().boundingBox()
   expect(times!.y + times!.height, 'the time labels end above the tab bar').toBeLessThanOrEqual(nav!.y)

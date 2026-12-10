@@ -129,7 +129,14 @@ export async function startServer(name: string): Promise<PlayHeadServer> {
     const port = await freePort()
     const url = `http://127.0.0.1:${port}`
     const env = serverEnv(port, dataDir, fakePort)
-    if (attempt === 0) await bootstrapAdmin(env, logFile)
+    if (attempt === 0) {
+      try {
+        await bootstrapAdmin(env, logFile)
+      } catch (e) {
+        stopFake()
+        throw e
+      }
+    }
     const fd = openSync(logFile, 'a')
     const child = spawn(BIN, ['serve'], { env, stdio: ['ignore', fd, fd] })
     closeSync(fd)
