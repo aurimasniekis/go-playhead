@@ -24,7 +24,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useGlobalShortcuts(mode === 'desktop')
 
   return (
-    <div className="flex min-h-dvh">
+    <div className="flex min-h-dvh" data-shell={mode}>
       <a href="#main" className="sr-only-focusable fixed top-2 left-2 z-[90] rounded-md bg-accent-solid px-3 py-1.5 text-[13px] font-medium text-on-accent">
         Skip to content
       </a>

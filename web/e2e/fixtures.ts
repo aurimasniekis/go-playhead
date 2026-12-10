@@ -66,6 +66,20 @@ export async function signIn(page: Page) {
 }
 
 /**
+ * connectSpotify connects the stand-in Spotify (cmd/fakespotify, started with
+ * the server) through Settings, waits for the tracker to record, and ends on
+ * Now playing with its track showing. The fake approves at once and redirects back.
+ */
+export async function connectSpotify(page: Page) {
+  await page.goto('/settings/spotify')
+  await page.getByRole('link', { name: 'Connect Spotify' }).or(page.getByRole('button', { name: 'Connect Spotify' })).first().click()
+  await expect(page.getByText('Spotify is connected')).toBeVisible()
+  await page.goto('/')
+  // The tracker's first poll follows the connection within seconds.
+  await expect(page.getByRole('button', { name: /^(Pause|Play)$/ })).toBeVisible({ timeout: 30_000 })
+}
+
+/**
  * expectAccessible runs axe (WCAG 2.2 A/AA rules) on the current page, once
  * toasts have finished fading in. On the
  * phone it also checks that every visible field is at least 16 px, so iOS
