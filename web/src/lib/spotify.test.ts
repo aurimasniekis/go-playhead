@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest'
+import { ApiError } from '@/lib/api/client'
+import { callbackNotice, commandError, expiryState, expiryText, spotifyHint } from './spotify'
+
+const now = Date.parse('2026-11-15T12:00:00Z')
+const inDays = (n: number) => new Date(now + n * 86_400_000).toISOString()
+
+describe('expiryState', () => {
+  it('is quiet with plenty of time left', () => {
+    const e = expiryState({ status: 'connected', expires_at: inDays(100) }, now)
+    expect(e).toMatchObject({ daysLeft: 100, warn: false, expired: false })
+  })
+  it('warns under 14 days', () => {
+    expect(expiryState({ status: 'connected', expires_at: inDays(13) }, now).warn).toBe(true)
+    expect(expiryState({ status: 'connected', expires_at: inDays(14) }, now).warn).toBe(false)
+  })
+  it('warns when reauthorisation is required whatever the date', () => {
+    expect(expiryState({ status: 'reauth_required', expires_at: inDays(100) }, now).warn).toBe(true)
+    expect(expiryState({ status: 'reauth_required' }, now).warn).toBe(true)
+  })
+  it('flags an expired authorisation', () => {
+    const e = expiryState({ status: 'connected', expires_at: inDays(-2) }, now)
+    expect(e.expired).toBe(true)
+    expect(e.warn).toBe(true)
+    expect(expiryText(e)).toBe('The authorisation has expired.')
+  })
+  it('does not warn when not connected', () => {
+    expect(expiryState({ status: 'disconnected' }, now).warn).toBe(false)
+  })
+  it('words the days left', () => {
+    expect(expiryText(expiryState({ status: 'connected', expires_at: inDays(1) }, now))).toBe('The authorisation expires in 1 day.')
+    expect(expiryText(expiryState({ status: 'connected', expires_at: inDays(9) }, now))).toBe('The authorisation expires in 9 days.')
+  })
+})
+
+describe('callbackNotice', () => {
+  it('reports success', () => expect(callbackNotice({ connected: true })?.tone).toBe('success'))
+  it.each(['sign_in', 'state', 'denied', 'failed', 'no_refresh_token', 'forbidden'])('explains %s', (code) => {
+    const n = callbackNotice({ error: code })
+    expect(n?.tone).toBe('error')
+    expect(n?.detail).toBeTruthy()
+  })
+  it('handles an unknown code and no query', () => {
+    expect(callbackNotice({ error: 'weird' })?.detail).toMatch(/try again/i)
+    expect(callbackNotice({})).toBeUndefined()
+  })
+})
+
+describe('error hints', () => {
+  it('adds a hint for stable codes only', () => {
+    const e = new ApiError(404, 'no_active_device', 'No active device.')
+    expect(spotifyHint(e)).toMatch(/choose a device/i)
+    expect(commandError(e)).toBe('No active device. No device is active. Choose a device and try again.')
+    expect(commandError(new ApiError(500, 'internal', 'Boom.'))).toBe('Boom.')
+    expect(commandError(new Error('x'))).toBe('Something went wrong. Try again.')
+  })
+})
