@@ -1,0 +1,462 @@
+package spotifytest
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/aurimasniekis/go-playhead/internal/spotify"
+)
+
+// World is the fake account's player, library and playlists. It lives in
+// Fake and is guarded by Fake's mutex.
+type World struct {
+	// Free makes player commands fail as they do without Premium.
+	Free     bool
+	Catalog  []*spotify.Item
+	Devices  []spotify.Device
+	Queue    []*spotify.Item
+	Saved    []string // URIs, newest first
+	Lists    []*fakePlaylist
+	Recent   []spotify.PlayedItem
+	Commands []string // "METHOD /path?query body", in order
+}
+
+type fakePlaylist struct {
+	spotify.Playlist
+	URIs []string
+}
+
+// World gives tests access to the fake account's state. Hold Lock.
+func (f *Fake) World() *World { return &f.w }
+
+// AddTracks puts items into the catalogue search finds.
+func (f *Fake) AddTracks(items ...*spotify.Item) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.w.Catalog = append(f.w.Catalog, items...)
+}
+
+// SetDevices sets the available devices.
+func (f *Fake) SetDevices(d ...spotify.Device) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.w.Devices = d
+}
+
+// Commands returns the player and library commands received so far.
+func (f *Fake) Commands() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.w.Commands...)
+}
+
+// Advance moves playback forward by d, as time passing would: the next
+// queued item (or the next catalogue track) starts when the current one ends.
+func (f *Fake) Advance(d time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p := f.Playback
+	if p == nil || !p.IsPlaying || p.Item == nil || p.ProgressMS == nil {
+		return
+	}
+	*p.ProgressMS += d.Milliseconds()
+	for p.Item.DurationMS > 0 && *p.ProgressMS >= p.Item.DurationMS {
+		over := *p.ProgressMS - p.Item.DurationMS
+		if p.RepeatState != "track" {
+			f.nextLocked()
+		}
+		*p.ProgressMS = over
+	}
+}
+
+func (f *Fake) item(uri string) *spotify.Item {
+	for _, it := range f.w.Catalog {
+		if it.URI == uri {
+			return it
+		}
+	}
+	id := uri[strings.LastIndex(uri, ":")+1:]
+	return Track(id, "Track "+id, 180_000)
+}
+
+// nextLocked moves to the next queued item, or the catalogue track after the
+// current one.
+func (f *Fake) nextLocked() {
+	p := f.Playback
+	if len(f.w.Queue) > 0 {
+		p.Item, f.w.Queue = f.w.Queue[0], f.w.Queue[1:]
+		return
+	}
+	for i, it := range f.w.Catalog {
+		if p.Item != nil && it.URI == p.Item.URI {
+			p.Item = f.w.Catalog[(i+1)%len(f.w.Catalog)]
+			return
+		}
+	}
+	if len(f.w.Catalog) > 0 {
+		p.Item = f.w.Catalog[0]
+	}
+}
+
+func (f *Fake) activeDevice(id string) *spotify.Device {
+	for i := range f.w.Devices {
+		d := &f.w.Devices[i]
+		if (id != "" && d.ID == id) || (id == "" && d.IsActive) {
+			return d
+		}
+	}
+	return nil
+}
+
+func paging[T any](r *http.Request, all []T) spotify.Paging[T] {
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+	if limit <= 0 {
+		limit = 20
+	}
+	offset = min(max(offset, 0), len(all))
+	end := min(offset+limit, len(all))
+	items := append([]T{}, all[offset:end]...)
+	return spotify.Paging[T]{Items: items, Total: len(all), Limit: limit, Offset: offset}
+}
+
+// serveWorld handles the player, search, library and playlist endpoints. It
+// reports false for paths it does not know. Called with the mutex held.
+func (f *Fake) serveWorld(w http.ResponseWriter, r *http.Request, path string) bool {
+	q := r.URL.Query()
+	raw, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	var body struct {
+		ContextURI string   `json:"context_uri"`
+		URIs       []string `json:"uris"`
+		Offset     *struct {
+			URI      string `json:"uri"`
+			Position *int   `json:"position"`
+		} `json:"offset"`
+		PositionMS  *int64   `json:"position_ms"`
+		DeviceIDs   []string `json:"device_ids"`
+		Play        *bool    `json:"play"`
+		Name        *string  `json:"name"`
+		Description *string  `json:"description"`
+		Public      *bool    `json:"public"`
+		Position    *int     `json:"position"`
+		Items       []struct {
+			URI string `json:"uri"`
+		} `json:"items"`
+	}
+	_ = json.Unmarshal(raw, &body)
+	call := r.Method + " " + path
+	command := strings.HasPrefix(path, "/me/player") && r.Method != http.MethodGet
+	if r.Method != http.MethodGet {
+		line := call
+		if r.URL.RawQuery != "" {
+			line += "?" + r.URL.RawQuery
+		}
+		if len(raw) > 0 {
+			line += " " + string(raw)
+		}
+		f.w.Commands = append(f.w.Commands, line)
+	}
+	if command && f.w.Free {
+		apiError(w, Failure{Status: http.StatusForbidden, Reason: "PREMIUM_REQUIRED", Message: "Player command failed: Premium required"})
+		return true
+	}
+	// Player commands other than transfer need a device.
+	var dev *spotify.Device
+	if command && call != "PUT /me/player" {
+		if dev = f.activeDevice(q.Get("device_id")); dev == nil {
+			apiError(w, Failure{Status: http.StatusNotFound, Reason: "NO_ACTIVE_DEVICE", Message: "Player command failed: No active device found"})
+			return true
+		}
+		if dev.IsRestricted {
+			apiError(w, Failure{Status: http.StatusForbidden, Reason: "DEVICE_NOT_CONTROLLABLE", Message: "Player command failed: Restricted device"})
+			return true
+		}
+		for i := range f.w.Devices {
+			f.w.Devices[i].IsActive = f.w.Devices[i].ID == dev.ID
+		}
+		if f.Playback == nil {
+			zero := int64(0)
+			f.Playback = &spotify.Playback{RepeatState: "off", ProgressMS: &zero}
+		}
+		f.Playback.Device = dev
+	}
+	p := f.Playback
+	setItem := func(it *spotify.Item) {
+		zero := int64(0)
+		p.Item, p.ProgressMS, p.IsPlaying, p.CurrentlyPlayingType = it, &zero, true, it.Type
+	}
+	done := func() { w.WriteHeader(http.StatusNoContent) }
+
+	switch {
+	case call == "GET /me/player/devices":
+		writeJSON(w, http.StatusOK, map[string]any{"devices": f.w.Devices})
+	case call == "GET /me/player/queue":
+		out := spotify.Queue{Queue: []spotify.Item{}}
+		if p != nil {
+			out.CurrentlyPlaying = p.Item
+		}
+		for _, it := range f.w.Queue {
+			out.Queue = append(out.Queue, *it)
+		}
+		writeJSON(w, http.StatusOK, out)
+	case call == "GET /me/player/recently-played":
+		after, _ := strconv.ParseInt(q.Get("after"), 10, 64)
+		limit, _ := strconv.Atoi(q.Get("limit"))
+		items := []spotify.PlayedItem{}
+		for _, it := range f.w.Recent { // newest first
+			if it.PlayedAt.UnixMilli() > after && (limit <= 0 || len(items) < limit) {
+				items = append(items, it)
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	case call == "PUT /me/player/play":
+		switch {
+		case len(body.URIs) > 0:
+			start := 0
+			if body.Offset != nil && body.Offset.Position != nil {
+				start = min(*body.Offset.Position, len(body.URIs)-1)
+			}
+			setItem(f.item(body.URIs[start]))
+			p.Context = nil
+			f.w.Queue = nil
+			for _, u := range body.URIs[start+1:] {
+				f.w.Queue = append(f.w.Queue, f.item(u))
+			}
+		case body.ContextURI != "":
+			p.Context = &spotify.Context{URI: body.ContextURI, Type: strings.Split(body.ContextURI, ":")[1]}
+			var uris []string
+			for _, l := range f.w.Lists {
+				if l.URI == body.ContextURI {
+					uris = l.URIs
+				}
+			}
+			switch {
+			case body.Offset != nil && body.Offset.URI != "":
+				setItem(f.item(body.Offset.URI))
+			case len(uris) > 0:
+				setItem(f.item(uris[0]))
+			case len(f.w.Catalog) > 0:
+				setItem(f.w.Catalog[0])
+			default:
+				setItem(Track("ctx1", "Context track", 180_000))
+			}
+		default:
+			if p.Item == nil {
+				apiError(w, Failure{Status: http.StatusForbidden, Reason: "UNKNOWN", Message: "Player command failed: Restriction violated"})
+				return true
+			}
+			p.IsPlaying = true
+		}
+		if body.PositionMS != nil {
+			p.ProgressMS = body.PositionMS
+		}
+		done()
+	case call == "PUT /me/player/pause":
+		p.IsPlaying = false
+		done()
+	case call == "POST /me/player/next":
+		f.nextLocked()
+		if p.Item != nil {
+			setItem(p.Item)
+		}
+		done()
+	case call == "POST /me/player/previous":
+		zero := int64(0)
+		p.ProgressMS = &zero
+		done()
+	case call == "PUT /me/player/seek":
+		ms, _ := strconv.ParseInt(q.Get("position_ms"), 10, 64)
+		p.ProgressMS = &ms
+		done()
+	case call == "PUT /me/player/volume":
+		if !dev.SupportsVolume {
+			apiError(w, Failure{Status: http.StatusForbidden, Reason: "VOLUME_CONTROL_DISALLOW", Message: "Player command failed: Cannot control device volume"})
+			return true
+		}
+		v, _ := strconv.Atoi(q.Get("volume_percent"))
+		dev.VolumePercent = &v
+		done()
+	case call == "PUT /me/player/shuffle":
+		p.ShuffleState = q.Get("state") == "true"
+		done()
+	case call == "PUT /me/player/repeat":
+		p.RepeatState = q.Get("state")
+		done()
+	case call == "POST /me/player/queue":
+		f.w.Queue = append(f.w.Queue, f.item(q.Get("uri")))
+		done()
+	case call == "PUT /me/player":
+		var target *spotify.Device
+		if len(body.DeviceIDs) == 1 {
+			target = f.activeDevice(body.DeviceIDs[0])
+		}
+		if target == nil {
+			apiError(w, Failure{Status: http.StatusNotFound, Message: "Device not found"})
+			return true
+		}
+		for i := range f.w.Devices {
+			f.w.Devices[i].IsActive = f.w.Devices[i].ID == target.ID
+		}
+		if p != nil {
+			p.Device = target
+			if body.Play != nil {
+				p.IsPlaying = *body.Play
+			}
+		}
+		done()
+
+	case call == "GET /search":
+		needle := strings.ToLower(q.Get("q"))
+		out := map[string]any{}
+		for _, typ := range strings.Split(q.Get("type"), ",") {
+			switch typ {
+			case "track":
+				var hits []*spotify.Item
+				for _, it := range f.w.Catalog {
+					if strings.Contains(strings.ToLower(it.Name+" "+it.Artists[0].Name), needle) {
+						hits = append(hits, it)
+					}
+				}
+				out["tracks"] = paging(r, hits)
+			case "playlist":
+				var hits []*spotify.Playlist
+				for _, l := range f.w.Lists {
+					if strings.Contains(strings.ToLower(l.Name), needle) {
+						hits = append(hits, f.playlistJSON(l))
+					}
+				}
+				hits = append(hits, nil) // Spotify's playlist results contain nulls
+				out["playlists"] = paging(r, hits)
+			default:
+				out[typ+"s"] = spotify.Paging[*struct{}]{Items: []*struct{}{}}
+			}
+		}
+		writeJSON(w, http.StatusOK, out)
+
+	case call == "GET /me/tracks":
+		var all []spotify.SavedTrack
+		for _, u := range f.w.Saved {
+			all = append(all, spotify.SavedTrack{AddedAt: "2026-11-01T10:00:00Z", Track: f.item(u)})
+		}
+		writeJSON(w, http.StatusOK, paging(r, all))
+	case call == "GET /me/library/contains":
+		out := []bool{}
+		for _, u := range strings.Split(q.Get("uris"), ",") {
+			out = append(out, contains(f.w.Saved, u))
+		}
+		writeJSON(w, http.StatusOK, out)
+	case call == "PUT /me/library":
+		for _, u := range strings.Split(q.Get("uris"), ",") {
+			if !contains(f.w.Saved, u) {
+				f.w.Saved = append([]string{u}, f.w.Saved...)
+			}
+		}
+		w.WriteHeader(http.StatusOK)
+	case call == "DELETE /me/library":
+		f.w.Saved = without(f.w.Saved, strings.Split(q.Get("uris"), ","))
+		w.WriteHeader(http.StatusOK)
+
+	case call == "GET /me/playlists":
+		var all []*spotify.Playlist
+		for _, l := range f.w.Lists {
+			all = append(all, f.playlistJSON(l))
+		}
+		writeJSON(w, http.StatusOK, paging(r, all))
+	case call == "POST /me/playlists":
+		f.seq++
+		id := "pl" + strconv.Itoa(f.seq)
+		l := &fakePlaylist{Playlist: spotify.Playlist{ID: id, URI: "spotify:playlist:" + id, Public: body.Public,
+			Owner: spotify.Owner{ID: f.User.ID, DisplayName: f.User.DisplayName}, SnapshotID: "snap1"}}
+		if body.Name != nil {
+			l.Name = *body.Name
+		}
+		if body.Description != nil {
+			l.Description = *body.Description
+		}
+		f.w.Lists = append(f.w.Lists, l)
+		writeJSON(w, http.StatusCreated, f.playlistJSON(l))
+	case strings.HasPrefix(path, "/playlists/"):
+		id, rest, _ := strings.Cut(strings.TrimPrefix(path, "/playlists/"), "/")
+		var l *fakePlaylist
+		for _, x := range f.w.Lists {
+			if x.ID == id {
+				l = x
+			}
+		}
+		if l == nil {
+			apiError(w, Failure{Status: http.StatusNotFound, Message: "Resource not found"})
+			return true
+		}
+		switch r.Method + " " + rest {
+		case "GET ":
+			writeJSON(w, http.StatusOK, f.playlistJSON(l))
+		case "PUT ":
+			if body.Name != nil {
+				l.Name = *body.Name
+			}
+			if body.Description != nil {
+				l.Description = *body.Description
+			}
+			if body.Public != nil {
+				l.Public = body.Public
+			}
+			w.WriteHeader(http.StatusOK)
+		case "GET items":
+			var all []spotify.PlaylistItem
+			for _, u := range l.URIs {
+				all = append(all, spotify.PlaylistItem{AddedAt: "2026-11-02T10:00:00Z", Item: f.item(u)})
+			}
+			writeJSON(w, http.StatusOK, paging(r, all))
+		case "POST items":
+			at := len(l.URIs)
+			if body.Position != nil {
+				at = min(*body.Position, at)
+			}
+			l.URIs = append(l.URIs[:at:at], append(append([]string{}, body.URIs...), l.URIs[at:]...)...)
+			writeJSON(w, http.StatusCreated, map[string]string{"snapshot_id": "snap2"})
+		case "DELETE items":
+			var gone []string
+			for _, it := range body.Items {
+				gone = append(gone, it.URI)
+			}
+			l.URIs = without(l.URIs, gone)
+			writeJSON(w, http.StatusOK, map[string]string{"snapshot_id": "snap3"})
+		default:
+			return false
+		}
+	default:
+		return false
+	}
+	return true
+}
+
+func (f *Fake) playlistJSON(l *fakePlaylist) *spotify.Playlist {
+	p := l.Playlist
+	p.Items = &struct {
+		Total int `json:"total"`
+	}{Total: len(l.URIs)}
+	return &p
+}
+
+func contains(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
+}
+
+func without(list, gone []string) []string {
+	out := []string{}
+	for _, v := range list {
+		if !contains(gone, v) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
