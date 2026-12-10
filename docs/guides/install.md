@@ -99,7 +99,7 @@ docker run -d --name playhead --restart unless-stopped \
 ```
 
 A configuration file can be mounted at `/etc/playhead` and named with `PLAYHEAD_CONFIG`. Secrets belong in files
-under `/run/secrets` (the `*_file` keys) or in the environment, never in the image. `make docker` builds the image
+under `/run/secrets` (the `*_file` keys) or in the environment, never in the image. The container runs as user 65532, so the mounted secrets files must be readable by that user. `make docker` builds the image
 from `deploy/Dockerfile` as `ghcr.io/aurimasniekis/playhead:dev`.
 
 ## Reverse proxy

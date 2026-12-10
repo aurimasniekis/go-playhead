@@ -27,8 +27,8 @@ PlayHead connects when the first event is due and reconnects by itself after a n
 | `playhead.track.started.v1` | `evt.playhead.track.started.<play id>` | The tracker sees a track or episode start playing. |
 | `playhead.track.finished.v1` | `evt.playhead.track.finished.<play id>` | A play ends: the track ran out, another started, the player stopped, a pause outlasted `tracker.pause_grace`, or the tracker lost sight of the player. |
 | `playhead.playback.paused.v1` | `evt.playhead.playback.paused.<play id>` | Playback is paused. |
-| `playhead.playback.resumed.v1` | `evt.playhead.playback.resumed.<play id>` | Playback continues after a pause. |
-| `playhead.playback.stopped.v1` | `evt.playhead.playback.stopped.<play id>` | The player goes idle: nothing is loaded any more. |
+| `playhead.playback.resumed.v1` | `evt.playhead.playback.resumed.<play id>` | Playback continues after a pause, also when the pause was long enough to finish the play. |
+| `playhead.playback.stopped.v1` | `evt.playhead.playback.stopped.<play id>` | The player goes idle: nothing is loaded any more. The `<play id>` part is left out when there was no last play. |
 | `playhead.device.changed.v1` | `evt.playhead.device.changed.<device id>` | Playback moves to another Spotify device. |
 
 The [event catalog](../contracts/events.md) has every payload as a JSON Schema with its fields. Payloads carry what was

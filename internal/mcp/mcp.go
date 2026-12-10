@@ -551,6 +551,6 @@ func (s *Server) Markdown() string {
 		desc = strings.ReplaceAll(desc, "\n", " ")
 		fmt.Fprintf(&b, "| `%s` | %s | `%s` | %s |\n", t.def.Name, kind, t.op.Permission, desc)
 	}
-	b.WriteString("\nResources: `playhead://summary` (read-only, no secrets).\n")
+	b.WriteString("\nResources: `playhead://now-playing` (needs `playback.read`) and `playhead://summary` (read-only, no secrets).\n")
 	return b.String()
 }

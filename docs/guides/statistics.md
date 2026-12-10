@@ -28,7 +28,7 @@ the period in the address (`/stats?period=90d`), so a view can be shared.
 
 - **Listening time** adds up every play, short ones included. **Plays** counts those listened to for at least
   `tracker.min_play` (30 s by default).
-- **Tracks**, **Artists** and **Albums** count the different ones played.
+- **Tracks**, **Artists** and **Albums** count the different ones played, counting only plays of at least `tracker.min_play`.
 - **Skip rate** is the plays cut short by another track divided by all plays that were started, however short.
 - **Active days** are days with at least one play; **Daily average** is the listening time per day of the period.
 - **New tracks** and **New artists** were heard for the first time in the period.

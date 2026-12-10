@@ -74,7 +74,7 @@ playhead admin token create --username admin --name "my assistant" --grants play
 ```
 
 The token is printed once on standard output (the details go to standard error). `--root` instead of `--grants` creates
-a token that holds every permission of its owner.
+a root token that holds every permission. The owner must be an administrator.
 
 ### stdio
 
@@ -91,9 +91,9 @@ playhead mcp stdio
 
 | Permission | Lets a token or app |
 |---|---|
-| `playback.read` | Read the playback state, queue and devices, search Spotify, and read the tracker's health. |
+| `playback.read` | Read the playback state, queue and devices, and read the tracker's health. |
 | `playback.control` | Play, pause, skip, seek, set volume, shuffle and repeat, move playback to another device and queue tracks. |
-| `library.read` | Read saved tracks and playlists. |
+| `library.read` | Read saved tracks and playlists, and search Spotify. |
 | `library.write` | Save and remove tracks, create and change playlists. |
 | `history.read` | Read plays, statistics and the catalogue of tracks, artists and albums. |
 | `history.write` | Import history and delete plays. Not available to connected apps. |
