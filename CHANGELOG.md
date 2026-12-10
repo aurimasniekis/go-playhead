@@ -20,8 +20,8 @@ generated from Conventional Commits by the release workflow.
 
 ### Fixed
 
-- Web UI: a playlist row's accessible name is now its visible text (title, owner and track count). It was "Open playlist
-  <name>", which does not contain what is shown.
+- Web UI: a playlist row's accessible name is now its visible text (title, owner and track count). It was
+  `Open playlist <name>`, which does not contain what is shown.
 - Web UI: the mini player now reads as separate from the page. It has a stronger top edge, a soft shadow and a progress line
   inside the bar, its content lines up with the page column, and the page keeps a clear gap above it at the end of a long
   list on desktop, tablet and phone.
