@@ -6,6 +6,12 @@ generated from Conventional Commits by the release workflow.
 
 ## [Unreleased]
 
+### Fixed
+
+- A seek on another device now reaches the change stream, so the mini player's progress follows it within a poll instead
+  of drifting until the next track or pause. It adds a `playback` change only; no Pulse event or webhook is sent for a
+  seek, so the event contracts are unchanged.
+
 ### Web UI
 
 - Liked songs: the saved tracks in the navigation (`g l`), with play controls.

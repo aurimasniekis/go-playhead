@@ -222,7 +222,9 @@ func (s *Store) Save(ctx context.Context, prev, next State, fx []Effect, pb *spo
 			next.IdlePolls, nullTime(next.IdleSince), next.Seq); err != nil {
 			return err
 		}
-		if next.Seq != prev.Seq || len(fx) > 0 {
+		// A seek bumps Seeks, not Seq; clients extrapolating progress need to hear of it.
+		seeked := prev.Play != nil && next.Play != nil && prev.Play.ID == next.Play.ID && next.Play.Seeks != prev.Play.Seeks
+		if next.Seq != prev.Seq || len(fx) > 0 || seeked {
 			if err := changes.Record(ctx, tx, now, changes.Change{Kind: changes.KindPlayback, ID: "state", Action: changes.Updated}); err != nil {
 				return err
 			}
