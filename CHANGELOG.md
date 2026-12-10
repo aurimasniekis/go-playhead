@@ -6,6 +6,11 @@ generated from Conventional Commits by the release workflow.
 
 ## [Unreleased]
 
+### Web UI
+
+- Liked songs: the saved tracks in the navigation (`g l`), with play controls.
+- A mini player at the bottom of every screen except Now playing, above the tab bar on phones.
+
 ## [0.1.0] - 2026-12-10
 
 The first release. Nothing in it has run against the real Spotify or a real Pulse server yet; see "Known limits" in

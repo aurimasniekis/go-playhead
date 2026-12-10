@@ -49,6 +49,9 @@ func main() {
 	f.SetDevices(spotifytest.DefaultDevice, spotify.Device{ID: "device-2", Name: "Phone", Type: "Smartphone", SupportsVolume: true})
 	f.Lock()
 	f.World().Free = *free
+	for _, i := range []int{1, 3, 5, 7} { // a few liked songs, newest first
+		f.World().Saved = append(f.World().Saved, tracks[i].URI)
+	}
 	f.Unlock()
 	f.Play(tracks[0], 0, true)
 

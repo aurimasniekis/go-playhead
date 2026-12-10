@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { useNavigate } from '@tanstack/react-router'
+import { MiniPlayer } from '@/features/playback/MiniPlayer'
 import { installKeyboardVars } from '@/lib/keyboard'
 import { useLayoutMode } from '@/lib/platform'
 import { installShortcuts, openShortcutsHelp, useShortcut } from '@/lib/shortcuts'
@@ -19,6 +20,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const mode = useLayoutMode()
   const collapsedPref = useUI((s) => s.sidebarCollapsed)
   const mobile = mode === 'mobile'
+  const collapsed = mode === 'rail' || collapsedPref
   React.useEffect(installShortcuts, [])
   React.useEffect(installKeyboardVars, [])
   useGlobalShortcuts(mode === 'desktop')
@@ -28,15 +30,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <a href="#main" className="sr-only-focusable fixed top-2 left-2 z-[90] rounded-md bg-accent-solid px-3 py-1.5 text-[13px] font-medium text-on-accent">
         Skip to content
       </a>
-      {!mobile && <Sidebar collapsed={mode === 'rail' || collapsedPref} canToggle={mode === 'desktop'} />}
+      {!mobile && <Sidebar collapsed={collapsed} canToggle={mode === 'desktop'} />}
       <main
         id="main"
         tabIndex={-1}
         className={cn('min-w-0 flex-1 outline-none', mobile && 'pt-[env(safe-area-inset-top)]')}
-        style={mobile ? { paddingBottom: 'calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 16px)' } : { paddingBottom: 48 }}
+        style={{ paddingBottom: mobile ? 'calc(var(--tabbar-height) + var(--miniplayer-height) + env(safe-area-inset-bottom) + 16px)' : 'calc(var(--miniplayer-height) + 48px)' }}
       >
         {children}
       </main>
+      <MiniPlayer sidebarWidth={collapsed ? 'var(--rail-width)' : 'var(--sidebar-width)'} />
       {mobile && <TabBar />}
       <ShortcutsHelp />
     </div>

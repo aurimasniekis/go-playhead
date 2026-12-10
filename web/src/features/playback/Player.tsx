@@ -18,7 +18,7 @@ import { DevicePicker } from './DevicePicker'
  * second while `active`. The browser's wall clock is not used, so a wrong clock
  * cannot move the progress bar.
  */
-function useElapsedSince(answer: unknown, active: boolean, intervalMs = 1000) {
+export function useElapsedSince(answer: unknown, active: boolean, intervalMs = 1000) {
   const [t, setT] = React.useState(() => {
     const n = performance.now()
     return { answer, start: n, now: n }

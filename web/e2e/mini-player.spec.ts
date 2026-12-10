@@ -1,0 +1,111 @@
+import { connectSpotify, expect, expectAccessible, expectNoPageScroll, isPhone, signIn, test } from './fixtures'
+
+test.beforeEach(async ({ page }) => {
+  await signIn(page)
+  await connectSpotify(page)
+})
+
+test('Liked songs is in the navigation and plays a track', async ({ page }) => {
+  if (isPhone(page)) {
+    await page.goto('/more')
+    await page.getByRole('link', { name: /Liked songs/ }).click()
+  } else {
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Liked songs' }).click()
+  }
+  await expect(page).toHaveURL(/\/liked$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Liked songs' })).toBeVisible()
+  const list = page.getByRole('list', { name: 'Liked songs' })
+  await expect(list.getByRole('listitem')).toHaveCount(4)
+  await expectAccessible(page)
+  await page.getByRole('button', { name: 'Play Night Bus Home from liked songs' }).click()
+  await page.goto('/')
+  await expect(page.getByRole('heading', { level: 2, name: 'Night Bus Home' })).toBeVisible({ timeout: 15_000 })
+})
+
+test('the mini player shows away from Now playing and controls playback', async ({ page }) => {
+  const mini = page.getByRole('region', { name: 'Mini player' })
+  await expect(mini).toHaveCount(0) // not on the home page
+  await page.goto('/liked')
+  await expect(mini).toBeVisible()
+  await expect(mini).toContainText(/\S/)
+  await expectNoPageScroll(page)
+
+  const pause = mini.getByRole('button', { name: 'Pause' })
+  await expect(pause).toBeVisible()
+  await pause.click()
+  await expect(mini.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 15_000 })
+  await mini.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(mini.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 15_000 })
+
+  // Neither the tab bar nor the bar itself covers the end of the page.
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  const box = (await mini.boundingBox())!
+  const main = (await page.locator('main').boundingBox())!
+  expect(main.y + main.height, 'main ends where the bar starts or below').toBeGreaterThanOrEqual(box.y)
+  const nav = page.locator('nav[aria-label=Primary]')
+  if (isPhone(page)) {
+    const tab = (await nav.boundingBox())!
+    expect(box.y + box.height, 'the bar sits directly above the tab bar').toBeLessThanOrEqual(tab.y + 1)
+    expect(box.y + box.height).toBeGreaterThanOrEqual(tab.y - 1)
+  }
+  await expectAccessible(page)
+
+  await mini.getByRole('link', { name: /^Open Now playing/ }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Now playing' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Mini player' })).toHaveCount(0)
+})
+
+test('the last row of a page stays clear of the mini player', async ({ page }) => {
+  await page.goto('/liked')
+  const mini = page.getByRole('region', { name: 'Mini player' })
+  await expect(mini).toBeVisible()
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  const last = (await page.getByRole('list', { name: 'Liked songs' }).getByRole('listitem').last().boundingBox())!
+  const bar = (await mini.boundingBox())!
+  expect(last.y + last.height, 'the last track ends above the bar').toBeLessThanOrEqual(bar.y)
+})
+
+for (const v of [
+  { width: 390, height: 664 },
+  { width: 320, height: 568 },
+]) {
+  test(`the mini player fits at ${v.width}px`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'phone shapes only')
+    await page.setViewportSize(v)
+    await page.goto('/liked')
+    const mini = page.getByRole('region', { name: 'Mini player' })
+    await expect(mini).toBeVisible()
+    await expectNoPageScroll(page)
+    const bar = (await mini.boundingBox())!
+    expect(bar.x).toBeGreaterThanOrEqual(0)
+    expect(bar.x + bar.width).toBeLessThanOrEqual(v.width)
+    for (const b of await mini.getByRole('button').all()) {
+      const r = (await b.boundingBox())!
+      expect(r.x + r.width, 'a control stays on screen').toBeLessThanOrEqual(v.width)
+      expect(r.width).toBeGreaterThanOrEqual(40)
+    }
+    const last = (await page.getByRole('list', { name: 'Liked songs' }).getByRole('listitem').last().boundingBox())
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+    const after = (await page.getByRole('list', { name: 'Liked songs' }).getByRole('listitem').last().boundingBox())!
+    expect(last).not.toBeNull()
+    expect(after.y + after.height).toBeLessThanOrEqual(bar.y)
+  })
+}
+
+test('the mini player sits above the tab bar in the installed PWA', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'the tab bar needs the touch screen')
+  await page.setViewportSize({ width: 844, height: 390 })
+  // Chromium cannot emulate display-mode, so the page's media queries are asked as if every width were standalone.
+  await page.addInitScript(() => {
+    const ask = window.matchMedia.bind(window)
+    window.matchMedia = (q) => ask(q.replaceAll('(display-mode: standalone)', '(min-width: 0px)'))
+  })
+  await page.goto('/liked')
+  const mini = page.getByRole('region', { name: 'Mini player' })
+  await expect(mini).toBeVisible()
+  const bar = (await mini.boundingBox())!
+  const tab = (await page.locator('nav[aria-label=Primary]').boundingBox())!
+  expect(bar.y + bar.height, 'the bar ends where the tab bar starts').toBeLessThanOrEqual(tab.y + 1)
+  expect(bar.y + bar.height).toBeGreaterThanOrEqual(tab.y - 1)
+})

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { dayKey, dayLabel, disallowed, groupByDay, nextRepeat, progressNow, serverLag } from './playback'
+import { dayKey, dayLabel, disallowed, groupByDay, miniPlayerShown, nextRepeat, playableUris, progressNow, serverLag } from './playback'
 
 const observed = '2026-11-15T12:00:00.000Z'
 const t0 = Date.parse(observed)
@@ -91,5 +91,31 @@ describe('dayKey and dayLabel', () => {
   it('formats the local day', () => {
     expect(dayKey(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05')
     expect(dayLabel(new Date(2026, 0, 5), new Date(2026, 0, 7))).toBe('Monday 5 January')
+  })
+})
+
+describe('miniPlayerShown', () => {
+  const np = (status: string, withTrack = true) => ({ status, track: withTrack ? track : undefined }) as never
+  it('shows while playing or paused, away from Now playing', () => {
+    expect(miniPlayerShown('/history', np('playing'))).toBe(true)
+    expect(miniPlayerShown('/liked', np('paused'))).toBe(true)
+  })
+  it('is hidden on Now playing', () => {
+    expect(miniPlayerShown('/', np('playing'))).toBe(false)
+  })
+  it('is hidden when nothing plays or Spotify is not connected', () => {
+    for (const s of ['idle', 'private', 'disconnected', 'unknown']) expect(miniPlayerShown('/history', np(s))).toBe(false)
+    expect(miniPlayerShown('/history', np('playing', false))).toBe(false)
+    expect(miniPlayerShown('/history', undefined)).toBe(false)
+  })
+})
+
+describe('playableUris', () => {
+  const e = (uri: string, kind = 'track') => ({ uri, kind })
+  it('starts at the chosen track and skips what a list cannot start', () => {
+    expect(playableUris([e('a'), e('b'), e('c', 'local'), e('d')], 1)).toEqual(['b', 'd'])
+  })
+  it('stops at 100 tracks', () => {
+    expect(playableUris(Array.from({ length: 150 }, (_, i) => e(String(i))), 0)).toHaveLength(100)
   })
 })

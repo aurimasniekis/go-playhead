@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { BarChart3, Box, Cable, Disc3, FileUp, History, KeyRound, ListMusic, Music, Search, Settings, ShieldCheck, UserRound, Users } from 'lucide-react'
+import { BarChart3, Box, Cable, Disc3, FileUp, Heart, History, KeyRound, ListMusic, Music, Search, Settings, ShieldCheck, UserRound, Users } from 'lucide-react'
 import type { Permission, SessionInfo } from '@/lib/session'
 import { can } from '@/lib/session'
 
@@ -36,6 +36,7 @@ export const mainNav: NavSection = {
     { id: 'stats', to: '/stats', label: 'Statistics', icon: BarChart3, perm: 'history.read', keywords: ['charts', 'top', 'totals'], shortcut: 'g t', description: 'Listening statistics over time' },
     { id: 'search', to: '/search', label: 'Search', icon: Search, perm: 'playback.read', keywords: ['find', 'tracks', 'albums', 'artists'], shortcut: '/', description: 'Find tracks, albums and artists' },
     { id: 'playlists', to: '/playlists', label: 'Playlists', icon: ListMusic, perm: 'library.read', keywords: ['library', 'saved'], shortcut: 'g p', description: 'Your playlists and library' },
+    { id: 'liked', to: '/liked', label: 'Liked songs', icon: Heart, perm: 'library.read', keywords: ['saved', 'favourites', 'favorites', 'library', 'tracks'], shortcut: 'g l', description: 'The tracks you have saved' },
   ],
 }
 

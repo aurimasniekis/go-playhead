@@ -88,3 +88,21 @@ export function groupByDay<T>(items: T[], at: (item: T) => string, now: Date = n
   }
   return groups
 }
+
+/** The most items one play command takes. */
+export const MAX_PLAY_URIS = 100
+
+/** playableUris lists up to ${MAX_PLAY_URIS} track URIs from `from` on, leaving out local files and episodes, which Spotify cannot start from a list. */
+export function playableUris(entries: { uri: string; kind?: string }[], from: number): string[] {
+  return entries
+    .slice(from)
+    .filter((e) => !e.kind || e.kind === 'track')
+    .slice(0, MAX_PLAY_URIS)
+    .map((e) => e.uri)
+}
+
+/** miniPlayerShown tells whether the compact player belongs on this page: anywhere but Now playing, while something plays or is paused. */
+export function miniPlayerShown(path: string, np: Pick<NowPlaying, 'status' | 'track'> | undefined): boolean {
+  if (path === '/' || !np?.track) return false
+  return np.status === 'playing' || np.status === 'paused'
+}
