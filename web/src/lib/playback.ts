@@ -88,3 +88,39 @@ export function groupByDay<T>(items: T[], at: (item: T) => string, now: Date = n
   }
   return groups
 }
+
+/** The most items one play command takes. */
+export const MAX_PLAY_URIS = 100
+
+/** playableUris lists up to ${MAX_PLAY_URIS} track URIs from `from` on, leaving out local files and episodes, which Spotify cannot start from a list. */
+export function playableUris(entries: { uri: string; kind?: string }[], from: number): string[] {
+  return entries
+    .slice(from)
+    .filter((e) => !e.kind || e.kind === 'track')
+    .slice(0, MAX_PLAY_URIS)
+    .map((e) => e.uri)
+}
+
+/** The most extra pages fetched to fill one play command. */
+export const MAX_EXTRA_PAGES = 3
+
+/**
+ * playableUrisFrom is playableUris that first loads further pages, through
+ * `more`, until ${MAX_PLAY_URIS} playable tracks follow `from` or the list ends
+ * (`more` answers undefined), fetching at most ${MAX_EXTRA_PAGES} extra pages.
+ */
+export async function playableUrisFrom<T extends { uri: string; kind?: string }>(entries: T[], from: number, more: () => Promise<T[] | undefined>): Promise<string[]> {
+  let all = entries
+  for (let n = 0; n < MAX_EXTRA_PAGES && playableUris(all, from).length < MAX_PLAY_URIS; n++) {
+    const next = await more()
+    if (!next || next.length <= all.length) break
+    all = next
+  }
+  return playableUris(all, from)
+}
+
+/** miniPlayerShown tells whether the compact player belongs on this page: anywhere but Now playing, while something plays or is paused. */
+export function miniPlayerShown(path: string, np: Pick<NowPlaying, 'status' | 'track'> | undefined): boolean {
+  if (path === '/' || !np?.track) return false
+  return np.status === 'playing' || np.status === 'paused'
+}

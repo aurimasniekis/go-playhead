@@ -51,6 +51,8 @@ export const qk = {
   tracker: ['tracker'] as const,
   /** The playlists of the connected account and their tracks. */
   playlists: ['playlists'] as const,
+  /** The saved (liked) tracks of the connected account. */
+  liked: ['liked'] as const,
   /** Spotify catalogue searches. */
   search: ['search'] as const,
   /** History imports. */
@@ -207,6 +209,15 @@ export const playlistItemsInfiniteQuery = (id: string) =>
     getNextPageParam: (last) => last.next_offset ?? undefined,
     retry: false,
   })
+
+/** The saved (liked) tracks, newest first. */
+export const likedInfiniteQuery = infiniteQueryOptions({
+  queryKey: [...qk.liked, 'list'] as const,
+  initialPageParam: 0,
+  queryFn: ({ pageParam, signal }) => api<PlaylistEntries>('/library/tracks', { query: { limit: PLAYLIST_PAGE, offset: pageParam }, signal }),
+  getNextPageParam: (last) => last.next_offset ?? undefined,
+  retry: false,
+})
 
 /** A statistics period as the API takes it (see `Period` in lib/stats.ts). */
 type StatsPeriod = NonNullable<operations['stats-summary']['parameters']['query']>['period']

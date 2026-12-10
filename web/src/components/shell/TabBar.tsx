@@ -11,7 +11,7 @@ interface Tab {
   match: (path: string) => boolean
 }
 
-const MORE_PATHS = ['/more', '/settings', '/mcp', '/playlists']
+const MORE_PATHS = ['/more', '/settings', '/mcp', '/playlists', '/liked']
 
 const tabs: Tab[] = [
   { id: 'now-playing', to: '/', label: 'Now playing', icon: Disc3, match: (p) => p === '/' },

@@ -92,6 +92,8 @@
   --sidebar-width: 240px;
   --rail-width: 60px;
   --tabbar-height: 56px;
+  /* Set to the mini player's height while it is shown (features/playback/MiniPlayer). */
+  --miniplayer-height: 0px;
   --capture-bar-height: 52px;
   /* Phones: the compact title bar that replaces the large title on scroll (PageHeader). */
   --compact-header-height: 44px;

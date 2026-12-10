@@ -13,6 +13,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppHistoryRouteImport } from './routes/_app/history'
+import { Route as AppLikedRouteImport } from './routes/_app/liked'
 import { Route as AppMcpRouteImport } from './routes/_app/mcp'
 import { Route as AppMoreRouteImport } from './routes/_app/more'
 import { Route as AppSearchRouteImport } from './routes/_app/search'
@@ -47,6 +48,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AppHistoryRoute = AppHistoryRouteImport.update({
   id: '/history',
   path: '/history',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLikedRoute = AppLikedRouteImport.update({
+  id: '/liked',
+  path: '/liked',
   getParentRoute: () => AppRoute,
 } as any)
 const AppMcpRoute = AppMcpRouteImport.update({
@@ -134,6 +140,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/sign-in': typeof SignInRoute
   '/history': typeof AppHistoryRoute
+  '/liked': typeof AppLikedRoute
   '/mcp': typeof AppMcpRoute
   '/more': typeof AppMoreRoute
   '/search': typeof AppSearchRoute
@@ -154,6 +161,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/history': typeof AppHistoryRoute
+  '/liked': typeof AppLikedRoute
   '/mcp': typeof AppMcpRoute
   '/more': typeof AppMoreRoute
   '/search': typeof AppSearchRoute
@@ -176,6 +184,7 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/sign-in': typeof SignInRoute
   '/_app/history': typeof AppHistoryRoute
+  '/_app/liked': typeof AppLikedRoute
   '/_app/mcp': typeof AppMcpRoute
   '/_app/more': typeof AppMoreRoute
   '/_app/search': typeof AppSearchRoute
@@ -200,6 +209,7 @@ export interface FileRouteTypes {
     | '/'
     | '/sign-in'
     | '/history'
+    | '/liked'
     | '/mcp'
     | '/more'
     | '/search'
@@ -220,6 +230,7 @@ export interface FileRouteTypes {
   to:
     | '/sign-in'
     | '/history'
+    | '/liked'
     | '/mcp'
     | '/more'
     | '/search'
@@ -241,6 +252,7 @@ export interface FileRouteTypes {
     | '/_app'
     | '/sign-in'
     | '/_app/history'
+    | '/_app/liked'
     | '/_app/mcp'
     | '/_app/more'
     | '/_app/search'
@@ -294,6 +306,13 @@ declare module '@tanstack/react-router' {
       path: '/history'
       fullPath: '/history'
       preLoaderRoute: typeof AppHistoryRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/liked': {
+      id: '/_app/liked'
+      path: '/liked'
+      fullPath: '/liked'
+      preLoaderRoute: typeof AppLikedRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/mcp': {
@@ -439,6 +458,7 @@ const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(
 
 interface AppRouteChildren {
   AppHistoryRoute: typeof AppHistoryRoute
+  AppLikedRoute: typeof AppLikedRoute
   AppMcpRoute: typeof AppMcpRoute
   AppMoreRoute: typeof AppMoreRoute
   AppSearchRoute: typeof AppSearchRoute
@@ -451,6 +471,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppHistoryRoute: AppHistoryRoute,
+  AppLikedRoute: AppLikedRoute,
   AppMcpRoute: AppMcpRoute,
   AppMoreRoute: AppMoreRoute,
   AppSearchRoute: AppSearchRoute,

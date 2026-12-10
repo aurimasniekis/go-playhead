@@ -11,8 +11,8 @@ export function Toaster() {
   return (
     <Sonner
       position={mobile ? 'bottom-center' : 'bottom-right'}
-      offset={mobile ? { bottom: 'calc(var(--tabbar-height) + 24px + env(safe-area-inset-bottom))' } : 20}
-      mobileOffset={{ bottom: 'calc(var(--tabbar-height) + 24px + env(safe-area-inset-bottom))', left: 12, right: 12 }}
+      offset={mobile ? { bottom: 'calc(var(--tabbar-height) + var(--miniplayer-height) + 24px + env(safe-area-inset-bottom))' } : { bottom: 'calc(var(--miniplayer-height) + 20px)', right: 20 }}
+      mobileOffset={{ bottom: 'calc(var(--tabbar-height) + var(--miniplayer-height) + 24px + env(safe-area-inset-bottom))', left: 12, right: 12 }}
       gap={8}
       visibleToasts={3}
       theme="dark"

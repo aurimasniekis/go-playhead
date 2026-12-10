@@ -198,6 +198,10 @@ try {
   await page.waitForTimeout(1500);
   await shot(page, 'search');
 
+  await page.goto(base + '/liked');
+  await page.getByRole('list', { name: 'Liked songs' }).waitFor();
+  await shot(page, 'liked-songs');
+
   await page.goto(base + '/mcp');
   await page.getByText('Connect by signing in').waitFor();
   await shot(page, 'mcp');
@@ -215,6 +219,9 @@ try {
   await pp.goto(base + '/history');
   await pp.locator('main li').filter({ hasText: 'Imported' }).first().waitFor();
   await shot(pp, 'phone-history');
+  await pp.goto(base + '/liked');
+  await pp.getByRole('list', { name: 'Liked songs' }).waitFor();
+  await shot(pp, 'phone-liked-songs');
   await browser.close();
 } finally {
   stop();

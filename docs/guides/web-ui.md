@@ -17,8 +17,17 @@ role lacks the permission it needs.
 | **Statistics** | Totals, a timeline, streaks, top tracks, artists, albums and playlists, a weekday-by-hour heatmap, devices and new music, for a period you choose ([Statistics](statistics.md)). |
 | **Search** | Search Spotify for tracks, albums, artists and playlists, with Spotify's filters such as `artist:"Nina Simone"`. Play a result, add a track to the queue or save it to your library. Spotify returns at most 10 results per type. |
 | **Playlists** | The playlists of the connected account and their tracks. Create a playlist, play it or one of its tracks, and remove tracks from it (`library.write`). Renaming a playlist and adding tracks are available through the API and MCP. |
+| **Liked songs** | The tracks you saved in Spotify, newest first. Play them all or start from any track: Spotify has no playlist-style context for saved tracks, so PlayHead sends the loaded tracks as a list, at most 100 from the one you chose. Needs `library.read` (and `playback.control` to play). |
 | **MCP** | Connect an assistant: the server address, ready-made snippets, a token dialog with presets, the tools and what assistants changed ([MCP](mcp.md)). |
 | **Settings** | **Profile** (your account, this device, install), **Security** (password, authenticator, sessions, single sign-on), **Spotify** ([Spotify app setup](spotify-app.md)), **Import** ([Import your history](import.md)), **API tokens**, **Connected apps** ([MCP](mcp.md)) and **Users** (administrators). |
+
+![Liked songs: the saved tracks with a play button on each, and the mini player along the bottom](../../site/public/screenshots/liked-songs.png "Liked songs, with the mini player")
+
+### The mini player
+
+On every screen except Now playing, a compact bar shows what is playing: the cover, title and artist, previous, play or pause and next, and a thin progress line along its top edge. Tap the cover or title to open Now playing. On a phone the bar sits directly above the tab bar; on a wider screen it sits at the bottom of the page, next to the sidebar. It shares the live playback state with Now playing, and it is hidden when nothing is playing, when Spotify is not connected, and without the `playback.read` permission. The transport buttons need `playback.control`.
+
+![Liked songs on a phone, with the mini player above the tab bar](../../site/public/screenshots/phone-liked-songs.png "The mini player above the tab bar")
 
 ![Search results for a track, with play, add to queue and save buttons](../../site/public/screenshots/search.png "Search, with a result's actions")
 
@@ -35,6 +44,7 @@ Press `?` for the list. Sequences are typed one key after the other:
 | `g` `t` | Statistics |
 | `/` | Search |
 | `g` `p` | Playlists |
+| `g` `l` | Liked songs |
 | `g` `s` | Settings |
 | `[` | Collapses or expands the sidebar (desktop) |
 
