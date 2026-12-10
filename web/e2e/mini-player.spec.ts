@@ -58,6 +58,25 @@ test('the mini player shows away from Now playing and controls playback', async 
   await expect(page.getByRole('region', { name: 'Mini player' })).toHaveCount(0)
 })
 
+test('a seek on another client moves the mini player', async ({ page, context }) => {
+  await page.goto('/liked')
+  const mini = page.getByRole('region', { name: 'Mini player' })
+  const bar = mini.getByRole('progressbar', { name: 'Track progress' })
+  await expect(bar).toBeVisible()
+  const before = Number(await bar.getAttribute('aria-valuenow'))
+  // A second client stands in for another device: the first page only hears of the seek through the change stream.
+  const other = await context.newPage()
+  await other.goto('/')
+  const seek = other.getByRole('slider', { name: 'Seek' })
+  await expect(seek).toBeVisible()
+  await seek.focus()
+  for (let i = 0; i < 6; i++) await seek.press('PageUp') // 10 s each
+  await expect
+    .poll(async () => Number(await bar.getAttribute('aria-valuenow')), { message: 'the mini player follows the seek', timeout: 15_000 })
+    .toBeGreaterThanOrEqual(before + 50_000)
+  await other.close()
+})
+
 /**
  * squeeze makes the viewport short enough that the page scrolls (the seeded
  * library has only four tracks), so the room reserved under the content
@@ -80,6 +99,9 @@ test('the last row of a page stays clear of the mini player', async ({ page }) =
   const last = (await page.getByRole('list', { name: 'Liked songs' }).getByRole('listitem').last().boundingBox())!
   const bar = (await mini.boundingBox())!
   expect(last.y + last.height, 'the last track ends above the bar').toBeLessThanOrEqual(bar.y)
+  // The page's own bottom padding can hide a missing reservation, so check the shell's too: it must hold the bar.
+  const reserved = await page.locator('main').evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom))
+  expect(reserved, 'the shell reserves at least the bar height under the content').toBeGreaterThanOrEqual(bar.height)
 })
 
 for (const v of [
