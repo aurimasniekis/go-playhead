@@ -1,2 +1,7 @@
 allowBuilds:
   esbuild: true
+
+# Dev-only transitive dependencies (via workbox-build) pinned to patched releases.
+overrides:
+  glob: ">=14.0.6"
+  minimatch@>=7.4.0 <11.0.8: ">=11.0.8"
