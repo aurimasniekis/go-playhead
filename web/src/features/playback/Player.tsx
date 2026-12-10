@@ -67,7 +67,7 @@ export function Player({ np, canControl }: { np: NowPlaying; canControl: boolean
 
   return (
     <div className="grid gap-6 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] md:gap-8">
-      <Artwork src={track?.album?.image_url} alt={track?.album ? `Cover of ${track.album.name}` : 'Album cover'} className="w-full max-w-[22rem] justify-self-center rounded-lg md:max-w-none" iconClassName="size-1/4" />
+      <Artwork src={track?.album?.image_url} alt={track?.album ? `Cover of ${track.album.name}` : 'Album cover'} className="w-full max-w-[min(22rem,32dvh)] justify-self-center rounded-lg md:max-w-none" iconClassName="size-1/4" />
       <div className="flex min-w-0 flex-col justify-center gap-5">
         <div className="min-w-0">
           <p className="text-meta text-muted">{playing ? 'Playing' : 'Paused'}</p>

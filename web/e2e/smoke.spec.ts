@@ -28,3 +28,16 @@ test('create and revoke an API token', async ({ page }) => {
   await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke token' }).click()
   await expect(page.getByRole('button', { name: 'Revoke token e2e' })).toHaveCount(0)
 })
+
+test('search shows only the custom clear button', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/search')
+  const input = page.getByLabel('Search Spotify')
+  await input.fill('harbour')
+  await expect(page.getByRole('button', { name: 'Clear search' })).toBeVisible()
+  // Computed styles do not resolve this pseudo-element, so look for the rule that hides the browser's own cancel button.
+  const hidden = await page.evaluate(() =>
+    [...document.styleSheets].some((s) => [...s.cssRules].some((r) => r.cssText.includes('::-webkit-search-cancel-button') && r.cssText.includes('display: none'))),
+  )
+  expect(hidden).toBe(true)
+})
