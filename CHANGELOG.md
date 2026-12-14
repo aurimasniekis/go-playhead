@@ -6,6 +6,12 @@ generated from Conventional Commits by the release workflow.
 
 ## [Unreleased]
 
+### Security
+
+- Build with Go 1.27.5 instead of 1.27.4. Go 1.27.4 has six standard library vulnerabilities in `net/http`, HTTP/2,
+  `mime/multipart` and `encoding/json` (GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051,
+  GO-2026-7052), and `govulncheck` in CI fails on them.
+
 ## [0.1.2] - 2026-12-10
 
 ### Added
