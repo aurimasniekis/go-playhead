@@ -810,7 +810,7 @@ export interface paths {
         };
         /**
          * List the listening history
-         * @description Recorded plays, newest first. Filter by time range, track, artist, album, context, device or text.
+         * @description Recorded plays, newest first. Filter by time range, track, artist, album, context, device or text. Short listens (less than stats.min_listened_percent of the track, 35% by default) are left out unless include_all is set.
          */
         get: operations["list-plays"];
         put?: never;
@@ -1738,6 +1738,8 @@ export interface components {
             /** @description Played to (nearly) the end. */
             completed: boolean;
             context?: components["schemas"]["Context"];
+            /** @description False for a short listen: a finished play listened to for less than stats.min_listened_percent of the track. Short plays are left out of the history and the statistics unless include_all is set. */
+            counted: boolean;
             device?: components["schemas"]["DeviceRef"];
             /**
              * Format: int64
@@ -2269,7 +2271,10 @@ export type $defs = Record<string, never>;
 export interface operations {
     "get-album": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Also count short listens (less than stats.min_listened_percent of the track) in the totals and counts. */
+                include_all?: boolean;
+            };
             header?: never;
             path: {
                 id: string;
@@ -2300,7 +2305,10 @@ export interface operations {
     };
     "get-artist": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Also count short listens (less than stats.min_listened_percent of the track) in the totals and counts. */
+                include_all?: boolean;
+            };
             header?: never;
             path: {
                 id: string;
@@ -3748,6 +3756,8 @@ export interface operations {
                 q?: string;
                 /** @description Only plays listened to for at least this long. */
                 min_listened_ms?: number;
+                /** @description Also list short listens: finished plays listened to for less than stats.min_listened_percent of the track. Without it they are left out. Each play's counted says which it is. */
+                include_all?: boolean;
             };
             header?: never;
             path?: never;
@@ -3971,6 +3981,8 @@ export interface operations {
                 from?: string;
                 /** @description End of the range, exclusive (RFC 3339); default now. */
                 to?: string;
+                /** @description Count every recorded play. Without it, plays listened to for less than stats.min_listened_percent of the track (35% by default) are left out of every figure. */
+                include_all?: boolean;
                 by?: "device" | "device_type" | "context_type" | "kind" | "source" | "platform";
             };
             header?: never;
@@ -4008,6 +4020,8 @@ export interface operations {
                 from?: string;
                 /** @description End of the range, exclusive (RFC 3339); default now. */
                 to?: string;
+                /** @description Count every recorded play. Without it, plays listened to for less than stats.min_listened_percent of the track (35% by default) are left out of every figure. */
+                include_all?: boolean;
                 limit?: number;
             };
             header?: never;
@@ -4045,6 +4059,8 @@ export interface operations {
                 from?: string;
                 /** @description End of the range, exclusive (RFC 3339); default now. */
                 to?: string;
+                /** @description Count every recorded play. Without it, plays listened to for less than stats.min_listened_percent of the track (35% by default) are left out of every figure. */
+                include_all?: boolean;
             };
             header?: never;
             path?: never;
@@ -4081,6 +4097,8 @@ export interface operations {
                 from?: string;
                 /** @description End of the range, exclusive (RFC 3339); default now. */
                 to?: string;
+                /** @description Count every recorded play. Without it, plays listened to for less than stats.min_listened_percent of the track (35% by default) are left out of every figure. */
+                include_all?: boolean;
             };
             header?: never;
             path?: never;
@@ -4117,6 +4135,8 @@ export interface operations {
                 from?: string;
                 /** @description End of the range, exclusive (RFC 3339); default now. */
                 to?: string;
+                /** @description Count every recorded play. Without it, plays listened to for less than stats.min_listened_percent of the track (35% by default) are left out of every figure. */
+                include_all?: boolean;
             };
             header?: never;
             path?: never;
@@ -4153,6 +4173,8 @@ export interface operations {
                 from?: string;
                 /** @description End of the range, exclusive (RFC 3339); default now. */
                 to?: string;
+                /** @description Count every recorded play. Without it, plays listened to for less than stats.min_listened_percent of the track (35% by default) are left out of every figure. */
+                include_all?: boolean;
                 /** @description Step size. Default: chosen from the length of the range. */
                 bucket?: "day" | "week" | "month" | "year";
             };
@@ -4191,6 +4213,8 @@ export interface operations {
                 from?: string;
                 /** @description End of the range, exclusive (RFC 3339); default now. */
                 to?: string;
+                /** @description Count every recorded play. Without it, plays listened to for less than stats.min_listened_percent of the track (35% by default) are left out of every figure. */
+                include_all?: boolean;
                 /** @description What to rank. contexts are the playlists, albums and artists playback was started from. */
                 kind?: "tracks" | "artists" | "albums" | "contexts";
                 by?: "plays" | "time" | "skips";
@@ -4436,7 +4460,10 @@ export interface operations {
     };
     "get-track": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Also count short listens (less than stats.min_listened_percent of the track) in the totals and counts. */
+                include_all?: boolean;
+            };
             header?: never;
             path: {
                 id: string;

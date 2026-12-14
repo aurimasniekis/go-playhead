@@ -20,6 +20,8 @@ type Service struct {
 	domain.Deps
 	// MinPlay is the listening time from which a play counts (tracker.min_play).
 	MinPlay time.Duration
+	// MinListenedPercent is stats.min_listened_percent (see domain.CountedPlay).
+	MinListenedPercent int
 }
 
 // DeviceRef names the device a play ran on.
@@ -53,6 +55,7 @@ type Play struct {
 	Context     *catalog.Context `json:"context,omitempty"`
 	Platform    string           `json:"platform,omitempty" doc:"From imported history."`
 	Revision    int64            `json:"revision"`
+	Counted     bool             `json:"counted" doc:"False for a short listen: a finished play listened to for less than stats.min_listened_percent of the track. Short plays are left out of the history and the statistics unless include_all is set."`
 }
 
 // Filter narrows a list of plays.
@@ -61,12 +64,21 @@ type Filter struct {
 	TrackID, ArtistID, AlbumID, ContextID, DeviceID string
 	Source, Query                                   string
 	MinListenedMS                                   int64
-	Cursor                                          string
-	Limit                                           int
+	// IncludeAll also lists the plays that do not count (short listens).
+	IncludeAll bool
+	Cursor     string
+	Limit      int
 }
 
-const playCols = `p.id, p.started_at, p.ended_at, p.listened_ms, p.duration_ms, p.completed, p.skipped, p.uncertain, p.pauses, p.seeks, p.shuffle,
-	p.repeat_mode, p.reason_start, p.end_reason, p.source, p.sources, p.platform, p.revision,
+// playCols are the columns of a play; counted is the condition from
+// domain.CountedPlay, selected as the column after revision.
+func (s *Service) playCols() string {
+	return playColsHead + domain.CountedPlay("p", s.MinListenedPercent) + playColsTail
+}
+
+const playColsHead = `p.id, p.started_at, p.ended_at, p.listened_ms, p.duration_ms, p.completed, p.skipped, p.uncertain, p.pauses, p.seeks, p.shuffle,
+	p.repeat_mode, p.reason_start, p.end_reason, p.source, p.sources, p.platform, p.revision, `
+const playColsTail = ` AS counted,
 	d.id, d.name, d.type, c.id, c.uri, c.type, c.name, ` + catalog.TrackCols
 
 const playFrom = ` FROM plays p JOIN tracks t ON t.id = p.track_id` + catalog.TrackJoin + `
@@ -81,7 +93,7 @@ func scan(sc store.Scanner) (*Play, error) {
 	var dID, dName, dType, cID, cURI, cType, cName sql.NullString
 	dest, done := catalog.TrackDest(&p.Track)
 	if err := sc.Scan(append([]any{&p.ID, &started, &ended, &p.ListenedMS, &p.DurationMS, &p.Completed, &p.Skipped, &p.Uncertain, &p.Pauses, &p.Seeks,
-		&shuffle, &p.RepeatMode, &p.ReasonStart, &p.EndReason, &p.Source, &sources, &p.Platform, &p.Revision,
+		&shuffle, &p.RepeatMode, &p.ReasonStart, &p.EndReason, &p.Source, &sources, &p.Platform, &p.Revision, &p.Counted,
 		&dID, &dName, &dType, &cID, &cURI, &cType, &cName}, dest...)...); err != nil {
 		return nil, err
 	}
@@ -138,6 +150,9 @@ func (s *Service) List(ctx context.Context, f Filter) ([]*Play, error) {
 	if f.Source != "" {
 		add("p.source = ?", f.Source)
 	}
+	if !f.IncludeAll {
+		add(domain.CountedPlay("p", s.MinListenedPercent))
+	}
 	if f.MinListenedMS > 0 {
 		add("p.listened_ms >= ?", f.MinListenedMS)
 	}
@@ -154,7 +169,7 @@ func (s *Service) List(ctx context.Context, f Filter) ([]*Play, error) {
 		add("(p.started_at < ? OR (p.started_at = ? AND p.id < ?))", ms, ms, id)
 	}
 	//nolint:gosec // G202: the pieces are fixed text chosen by a switch; every value is a placeholder
-	rows, err := s.DB.R.QueryContext(ctx, `SELECT `+playCols+playFrom+` WHERE `+strings.Join(where, " AND ")+
+	rows, err := s.DB.R.QueryContext(ctx, `SELECT `+s.playCols()+playFrom+` WHERE `+strings.Join(where, " AND ")+
 		` ORDER BY p.started_at DESC, p.id DESC LIMIT ?`, append(args, f.Limit+1)...)
 	if err != nil {
 		return nil, err
@@ -173,7 +188,7 @@ func (s *Service) List(ctx context.Context, f Filter) ([]*Play, error) {
 
 // Get returns one play with the track's artists.
 func (s *Service) Get(ctx context.Context, id string) (*Play, error) {
-	p, err := scan(s.DB.R.QueryRowContext(ctx, `SELECT `+playCols+playFrom+` WHERE p.id = ?`, id))
+	p, err := scan(s.DB.R.QueryRowContext(ctx, `SELECT `+s.playCols()+playFrom+` WHERE p.id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, domain.NotFound("play")
 	}
@@ -225,11 +240,19 @@ type Totals struct {
 	LastPlayedAt  *time.Time `json:"last_played_at,omitempty"`
 }
 
-func (s *Service) totals(ctx context.Context, cond string, arg any) (Totals, error) {
+// counted is the condition that leaves short listens out unless all is set.
+func (s *Service) counted(all bool) string {
+	if all {
+		return domain.CountedPlay("p", 0)
+	}
+	return domain.CountedPlay("p", s.MinListenedPercent)
+}
+
+func (s *Service) totals(ctx context.Context, cond string, arg any, all bool) (Totals, error) {
 	var t Totals
 	var first, last sql.NullInt64
 	err := s.DB.R.QueryRowContext(ctx, `SELECT coalesce(sum(p.listened_ms >= ?), 0), coalesce(sum(p.listened_ms), 0), min(p.started_at), max(p.started_at)
-		FROM plays p JOIN tracks t ON t.id = p.track_id WHERE `+cond, s.MinPlay.Milliseconds(), arg).Scan(&t.Plays, &t.ListenedMS, &first, &last)
+		FROM plays p JOIN tracks t ON t.id = p.track_id WHERE `+cond+" AND "+s.counted(all), s.MinPlay.Milliseconds(), arg).Scan(&t.Plays, &t.ListenedMS, &first, &last)
 	t.FirstPlayedAt, t.LastPlayedAt = domain.FromNullMS(first), domain.FromNullMS(last)
 	return t, err
 }
@@ -241,12 +264,12 @@ type TrackDetail struct {
 }
 
 // Track returns a track and how much it was played.
-func (s *Service) Track(ctx context.Context, id string) (*TrackDetail, error) {
+func (s *Service) Track(ctx context.Context, id string, all bool) (*TrackDetail, error) {
 	t, err := catalog.GetTrack(ctx, s.DB.R, id)
 	if err != nil {
 		return nil, err
 	}
-	tot, err := s.totals(ctx, "p.track_id = ?", id)
+	tot, err := s.totals(ctx, "p.track_id = ?", id, all)
 	return &TrackDetail{Track: *t, Totals: tot}, err
 }
 
@@ -257,10 +280,10 @@ type TrackCount struct {
 	ListenedMS int64 `json:"listened_ms"`
 }
 
-func (s *Service) topTracks(ctx context.Context, cond string, arg any) ([]TrackCount, error) {
+func (s *Service) topTracks(ctx context.Context, cond string, arg any, all bool) ([]TrackCount, error) {
 	//nolint:gosec // G202: cond is fixed text from the callers; every value is a placeholder
 	rows, err := s.DB.R.QueryContext(ctx, `SELECT `+catalog.TrackCols+`, coalesce(sum(p.listened_ms >= ?), 0) AS n, coalesce(sum(p.listened_ms), 0)
-		FROM tracks t`+catalog.TrackJoin+` LEFT JOIN plays p ON p.track_id = t.id WHERE `+cond+`
+		FROM tracks t`+catalog.TrackJoin+` LEFT JOIN plays p ON p.track_id = t.id AND `+s.counted(all)+` WHERE `+cond+`
 		GROUP BY t.id ORDER BY n DESC, t.disc_number, t.track_number, t.name LIMIT 100`, s.MinPlay.Milliseconds(), arg)
 	if err != nil {
 		return nil, err
@@ -290,7 +313,7 @@ type ArtistDetail struct {
 }
 
 // Artist returns an artist and how much they were played.
-func (s *Service) Artist(ctx context.Context, id string) (*ArtistDetail, error) {
+func (s *Service) Artist(ctx context.Context, id string, all bool) (*ArtistDetail, error) {
 	a := &ArtistDetail{}
 	err := s.DB.R.QueryRowContext(ctx, `SELECT id, spotify_uri, name, image_url FROM artists WHERE id = ?`, id).Scan(&a.ID, &a.URI, &a.Name, &a.ImageURL)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -300,10 +323,10 @@ func (s *Service) Artist(ctx context.Context, id string) (*ArtistDetail, error) 
 		return nil, err
 	}
 	const cond = "t.id IN (SELECT track_id FROM track_artists WHERE artist_id = ?)"
-	if a.Totals, err = s.totals(ctx, cond, id); err != nil {
+	if a.Totals, err = s.totals(ctx, cond, id, all); err != nil {
 		return nil, err
 	}
-	a.Tracks, err = s.topTracks(ctx, cond, id)
+	a.Tracks, err = s.topTracks(ctx, cond, id, all)
 	return a, err
 }
 
@@ -317,7 +340,7 @@ type AlbumDetail struct {
 }
 
 // Album returns an album and how much it was played.
-func (s *Service) Album(ctx context.Context, id string) (*AlbumDetail, error) {
+func (s *Service) Album(ctx context.Context, id string, all bool) (*AlbumDetail, error) {
 	a := &AlbumDetail{}
 	err := s.DB.R.QueryRowContext(ctx, `SELECT id, spotify_uri, kind, name, image_url, image_url_small, release_date, artist_names, total_tracks
 		FROM albums WHERE id = ?`, id).Scan(&a.ID, &a.URI, &a.Kind, &a.Name, &a.ImageURL, &a.ImageURLSmall, &a.ReleaseDate, &a.ArtistNames, &a.TotalTracks)
@@ -327,9 +350,9 @@ func (s *Service) Album(ctx context.Context, id string) (*AlbumDetail, error) {
 	if err != nil {
 		return nil, err
 	}
-	if a.Totals, err = s.totals(ctx, "t.album_id = ?", id); err != nil {
+	if a.Totals, err = s.totals(ctx, "t.album_id = ?", id, all); err != nil {
 		return nil, err
 	}
-	a.Tracks, err = s.topTracks(ctx, "t.album_id = ?", id)
+	a.Tracks, err = s.topTracks(ctx, "t.album_id = ?", id, all)
 	return a, err
 }

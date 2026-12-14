@@ -20,10 +20,14 @@ type StatsRange struct {
 	Period string    `query:"period" enum:"today,7d,30d,90d,365d,this_week,this_month,this_year,all" doc:"A named range ending now. Default all. 7d means today and the six days before it."`
 	From   time.Time `query:"from" doc:"Start of the range (RFC 3339); overrides the period's start."`
 	To     time.Time `query:"to" doc:"End of the range, exclusive (RFC 3339); default now."`
+	// IncludeAll counts short listens too.
+	IncludeAll bool `query:"include_all" doc:"Count every recorded play. Without it, plays listened to for less than stats.min_listened_percent of the track (35% by default) are left out of every figure."`
 }
 
 func (h *Stats) rng(in StatsRange) (stats.Range, error) {
-	return h.Svc.Resolve(in.Period, in.From, in.To)
+	r, err := h.Svc.Resolve(in.Period, in.From, in.To)
+	r.IncludeAll = in.IncludeAll
+	return r, err
 }
 
 type topIn struct {

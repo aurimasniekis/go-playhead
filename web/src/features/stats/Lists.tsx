@@ -24,8 +24,8 @@ function HistoryLink({ kind, id, label, className, children }: { kind: TopKind; 
 
 const rowClass = 'flex items-center gap-3 px-3 py-2 outline-none transition-colors duration-150 ease-playhead hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-accent/25 focus-visible:ring-inset'
 
-export function TopList({ period, kind, by }: { period: Period; kind: TopKind; by: TopBy }) {
-  const q = useQuery(statsTopQuery(period, kind, by))
+export function TopList({ period, all, kind, by }: { period: Period; all: boolean; kind: TopKind; by: TopBy }) {
+  const q = useQuery(statsTopQuery(period, kind, by, all))
   return (
     <div className="min-w-0">
       <h3 className="mb-2 px-1 text-micro text-muted">{KIND_TITLE[kind]}</h3>
@@ -63,8 +63,8 @@ function TopItems({ items, kind, by }: { items: StatsTopItem[]; kind: TopKind; b
 }
 
 /** ShareBars shows how listening splits over devices, contexts and the like. */
-export function ShareBars({ period, by, title }: { period: Period; by: 'device' | 'context_type'; title: string }) {
-  const q = useQuery(statsBreakdownQuery(period, by))
+export function ShareBars({ period, all, by, title }: { period: Period; all: boolean; by: 'device' | 'context_type'; title: string }) {
+  const q = useQuery(statsBreakdownQuery(period, by, all))
   return (
     <div className="min-w-0">
       <h3 className="mb-3 text-micro text-muted">{title}</h3>
@@ -94,8 +94,8 @@ function Shares({ items, label }: { items: StatsPart[]; label: string }) {
   )
 }
 
-export function Discovery({ period }: { period: Period }) {
-  const q = useQuery(statsDiscoveryQuery(period))
+export function Discovery({ period, all }: { period: Period; all: boolean }) {
+  const q = useQuery(statsDiscoveryQuery(period, all))
   return (
     <QueryView query={q} title="new music" height="h-48">
       {(d) =>

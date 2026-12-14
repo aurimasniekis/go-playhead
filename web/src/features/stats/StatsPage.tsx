@@ -11,17 +11,18 @@ import type { StatsStreaks, StatsSummary } from '@/lib/api/types'
 import { formatDate } from '@/lib/format'
 import { can, useSession } from '@/lib/session'
 import { DEFAULT_PERIOD, formatCount, formatHoursMinutes, formatPercent, parsePeriod, PERIODS, plural, type Period } from '@/lib/stats'
+import { ShowAllPlays } from '@/components/ShowAllPlays'
 import { Heatmap } from './Heatmap'
 import { Discovery, ShareBars, TopList } from './Lists'
 import { Panel, QueryView } from './Parts'
 import { TimelineChart } from './TimelineChart'
 
-export function StatsPage({ period: given }: { period: Period | undefined }) {
+export function StatsPage({ period: given, all = false }: { period: Period | undefined; all?: boolean | undefined }) {
   const { data: session } = useSession()
   const navigate = useNavigate()
   const period = parsePeriod(given) ?? DEFAULT_PERIOD
   const canRead = can(session, 'history.read')
-  const summary = useQuery({ ...statsSummaryQuery(period), enabled: canRead })
+  const summary = useQuery({ ...statsSummaryQuery(period, all), enabled: canRead })
   const tz = summary.data?.range.timezone
 
   return (
@@ -32,7 +33,7 @@ export function StatsPage({ period: given }: { period: Period | undefined }) {
         description="What and when you listen to."
         actions={
           canRead && (
-            <NativeSelect aria-label="Period" value={period} onChange={(e) => void navigate({ to: '/stats', search: { period: parsePeriod(e.target.value) }, replace: true })} className="w-40">
+            <NativeSelect aria-label="Period" value={period} onChange={(e) => void navigate({ to: '/stats', search: { period: parsePeriod(e.target.value), all: all || undefined }, replace: true })} className="w-40">
               {PERIODS.map((p) => (
                 <option key={p.value} value={p.value}>
                   {p.label}
@@ -45,20 +46,28 @@ export function StatsPage({ period: given }: { period: Period | undefined }) {
       {!canRead ? (
         <EmptyState icon={BarChart3} title="You cannot see the statistics" description="Your account lacks the history.read permission." />
       ) : (
-        <Content period={period} summary={summary} tz={tz} />
+        <Content period={period} all={all} summary={summary} tz={tz} />
       )}
     </PageContainer>
   )
 }
 
-function Content({ period, summary, tz }: { period: Period; summary: ReturnType<typeof useQuery<StatsSummary>>; tz: string | undefined }) {
+function Content({ period, all, summary, tz }: { period: Period; all: boolean; summary: ReturnType<typeof useQuery<StatsSummary>>; tz: string | undefined }) {
+  const navigate = useNavigate()
   const [by, setBy] = React.useState<TopBy>('plays')
-  const timeline = useQuery(statsTimelineQuery(period))
-  const heatmap = useQuery(statsHeatmapQuery(period))
-  const streaks = useQuery(statsStreaksQuery(period))
+  const timeline = useQuery(statsTimelineQuery(period, all))
+  const heatmap = useQuery(statsHeatmapQuery(period, all))
+  const streaks = useQuery(statsStreaksQuery(period, all))
   return (
     <div className="flex flex-col gap-8 pb-10">
-      {tz && <p className="-mt-3 text-meta font-normal text-muted">Days, weeks and hours use the {tz} time zone.</p>}
+      <div className="-mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        {tz ? <p className="text-meta font-normal text-muted">Days, weeks and hours use the {tz} time zone.</p> : <span />}
+        <ShowAllPlays
+          checked={all}
+          onCheckedChange={(v) => void navigate({ to: '/stats', search: { period: parsePeriod(period), all: v || undefined }, replace: true })}
+          hint="Off: plays listened to for less than the minimum share of the track are left out of every figure."
+        />
+      </div>
 
       <section aria-label="Totals">
         <QueryView query={summary} title="the totals" height="h-40">
@@ -95,9 +104,9 @@ function Content({ period, summary, tz }: { period: Period; summary: ReturnType<
         }
       >
         <div className="grid gap-6 lg:grid-cols-3">
-          <TopList period={period} kind="tracks" by={by} />
-          <TopList period={period} kind="artists" by={by} />
-          <TopList period={period} kind="albums" by={by} />
+          <TopList period={period} all={all} kind="tracks" by={by} />
+          <TopList period={period} all={all} kind="artists" by={by} />
+          <TopList period={period} all={all} kind="albums" by={by} />
         </div>
       </Panel>
 
@@ -109,13 +118,13 @@ function Content({ period, summary, tz }: { period: Period; summary: ReturnType<
 
       <Panel title="Where you listen" description="Share of the listening time.">
         <div className="grid gap-8 md:grid-cols-2">
-          <ShareBars period={period} by="device" title="Devices" />
-          <ShareBars period={period} by="context_type" title="Played from" />
+          <ShareBars period={period} all={all} by="device" title="Devices" />
+          <ShareBars period={period} all={all} by="context_type" title="Played from" />
         </div>
       </Panel>
 
       <Panel title="New this period" description="Artists and tracks you heard for the first time, with their plays so far.">
-        <Discovery period={period} />
+        <Discovery period={period} all={all} />
       </Panel>
     </div>
   )

@@ -58,7 +58,10 @@ func seedAutumn(t *testing.T, e *apptest.Env) {
 
 func statsEnv(t *testing.T, tz string) *apptest.Env {
 	t.Helper()
-	e := apptest.Start(t, apptest.WithConfig(func(c *config.Config) { c.Locale.Timezone = tz }))
+	e := apptest.Start(t, apptest.WithConfig(func(c *config.Config) {
+		c.Locale.Timezone = tz
+		c.Stats.MinListenedPercent = 0 // these tests seed a 10 s play of a 200 s track and count it
+	}))
 	seedAutumn(t, e)
 	return e
 }

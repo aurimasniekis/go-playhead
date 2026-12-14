@@ -5,9 +5,14 @@ const SOURCE_LABEL: Record<PlaySource, string> = { live: 'Live', recent: 'Recove
 
 /** PlayBadges: quiet markers for what is unusual about a play. */
 export function PlayBadges({ p }: { p: Play }) {
-  if (!p.skipped && !p.uncertain && !p.open && p.source === 'live') return null
+  if (p.counted && !p.skipped && !p.uncertain && !p.open && p.source === 'live') return null
   return (
     <>
+      {!p.counted && (
+        <Badge tone="urgent" title="Listened to for less than the minimum share of the track (stats.min_listened_percent), so it is left out of the statistics.">
+          Short listen
+        </Badge>
+      )}
       {p.open && <Badge tone="accent">Playing now</Badge>}
       {p.skipped && <Badge>Skipped</Badge>}
       {p.uncertain && (

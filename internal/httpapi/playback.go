@@ -33,6 +33,12 @@ type listPlaysIn struct {
 	Source        string    `query:"source" enum:"live,recent,import"`
 	Q             string    `query:"q" maxLength:"200" doc:"Text to find in the track, artist or album name."`
 	MinListenedMS int64     `query:"min_listened_ms" minimum:"0" doc:"Only plays listened to for at least this long."`
+	IncludeAll    bool      `query:"include_all" doc:"Also list short listens: finished plays listened to for less than stats.min_listened_percent of the track. Without it they are left out. Each play's counted says which it is."`
+}
+
+type detailIn struct {
+	ID         string `path:"id" maxLength:"64"`
+	IncludeAll bool   `query:"include_all" doc:"Also count short listens (less than stats.min_listened_percent of the track) in the totals and counts."`
 }
 
 type deletePlayIn struct {
@@ -90,8 +96,9 @@ func (h *Playback) Register(a *api.API) {
 		})
 
 	api.Register(a, api.Op{ID: "list-plays", Method: http.MethodGet, Path: "/plays", Summary: "List the listening history",
-		Description: "Recorded plays, newest first. Filter by time range, track, artist, album, context, device or text.",
-		Tags:        hist, Permission: auth.PermHistoryRead, MCP: api.MCPRead},
+		Description: "Recorded plays, newest first. Filter by time range, track, artist, album, context, device or text. " +
+			"Short listens (less than stats.min_listened_percent of the track, 35% by default) are left out unless include_all is set.",
+		Tags: hist, Permission: auth.PermHistoryRead, MCP: api.MCPRead},
 		func(ctx context.Context, in *listPlaysIn) (*struct{ Body api.Page[*plays.Play] }, error) {
 			cur, err := api.DecodeCursor(in.Cursor)
 			if err != nil {
@@ -99,7 +106,7 @@ func (h *Playback) Register(a *api.API) {
 			}
 			limit := in.NormalizeLimit()
 			f := plays.Filter{TrackID: in.TrackID, ArtistID: in.ArtistID, AlbumID: in.AlbumID, ContextID: in.ContextID, DeviceID: in.DeviceID,
-				Source: in.Source, Query: in.Q, MinListenedMS: in.MinListenedMS, Cursor: cur, Limit: limit}
+				Source: in.Source, Query: in.Q, MinListenedMS: in.MinListenedMS, IncludeAll: in.IncludeAll, Cursor: cur, Limit: limit}
 			if !in.From.IsZero() {
 				f.From = &in.From
 			}
@@ -134,17 +141,17 @@ func (h *Playback) Register(a *api.API) {
 
 	api.Register(a, api.Op{ID: "get-track", Method: http.MethodGet, Path: "/tracks/{id}", Summary: "Show a track and how much it was played",
 		Tags: cat, Permission: auth.PermHistoryRead, MCP: api.MCPRead},
-		func(ctx context.Context, in *idPath) (*struct{ Body *plays.TrackDetail }, error) {
-			return body(h.Plays.Track(ctx, in.ID))
+		func(ctx context.Context, in *detailIn) (*struct{ Body *plays.TrackDetail }, error) {
+			return body(h.Plays.Track(ctx, in.ID, in.IncludeAll))
 		})
 	api.Register(a, api.Op{ID: "get-artist", Method: http.MethodGet, Path: "/artists/{id}", Summary: "Show an artist and how much they were played",
 		Tags: cat, Permission: auth.PermHistoryRead, MCP: api.MCPRead},
-		func(ctx context.Context, in *idPath) (*struct{ Body *plays.ArtistDetail }, error) {
-			return body(h.Plays.Artist(ctx, in.ID))
+		func(ctx context.Context, in *detailIn) (*struct{ Body *plays.ArtistDetail }, error) {
+			return body(h.Plays.Artist(ctx, in.ID, in.IncludeAll))
 		})
 	api.Register(a, api.Op{ID: "get-album", Method: http.MethodGet, Path: "/albums/{id}", Summary: "Show an album and how much it was played",
 		Tags: cat, Permission: auth.PermHistoryRead, MCP: api.MCPRead},
-		func(ctx context.Context, in *idPath) (*struct{ Body *plays.AlbumDetail }, error) {
-			return body(h.Plays.Album(ctx, in.ID))
+		func(ctx context.Context, in *detailIn) (*struct{ Body *plays.AlbumDetail }, error) {
+			return body(h.Plays.Album(ctx, in.ID, in.IncludeAll))
 		})
 }

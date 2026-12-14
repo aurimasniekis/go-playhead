@@ -6,6 +6,22 @@ generated from Conventional Commits by the release workflow.
 
 ## [Unreleased]
 
+### Added
+
+- `stats.min_listened_percent` (environment `PLAYHEAD_STATS_MIN_LISTENED_PERCENT`, default `35`, `0` turns it off): a play
+  shows in the history and counts in every statistic only when at least that share of the track was listened to.
+  Nothing is skipped or deleted: such plays are still recorded, published to Pulse and imported as before. Plays of
+  an unknown track length, plays with an estimated listening time and the play that is still open always count.
+  Without a migration. The history, the statistics and the track, artist and album details leave short plays out
+  by default; `include_all=true` (API and MCP tools) and **Show all plays** (History and Statistics, `?all=1`) bring
+  them back, and each play has a `counted` field. In the History a short play has a dashed edge and a **Short
+  listen** badge.
+
+### Changed
+
+- Statistics and the History no longer include plays listened to for less than 35 % of the track unless
+  `include_all` is set. Set `stats.min_listened_percent` to `0` for the earlier behaviour.
+
 ## [0.1.2] - 2026-12-10
 
 ### Added

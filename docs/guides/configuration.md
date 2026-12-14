@@ -68,6 +68,7 @@ the audit log.
 | `tracker.idle_interval` | `30s` | Poll interval while nothing is active; twice as long after ten idle minutes. |
 | `tracker.pause_grace` | `15m` | How long a track may stay paused before its play is closed. Resuming later continues the same play. |
 | `tracker.min_play` | `30s` | Listening time from which a play counts in play counts. Listening time itself always adds up every play. |
+| `stats.min_listened_percent` | `35` | A play shows in the history and counts in every [statistic](statistics.md) only when at least this percentage of the track was listened to. `0` counts every play; the largest value is `100`. Shorter plays are still recorded, published and imported as before, and can be shown with **Show all plays** (`include_all` in the API and MCP). Environment variable `PLAYHEAD_STATS_MIN_LISTENED_PERCENT`. |
 | `tracker.record_private` | `false` | Record plays made in a Spotify private session, and incognito rows of an imported history. |
 | `tracker.reconcile_interval` | `10m` | How often Spotify's recently played list is compared with the recorded plays to fill gaps. |
 | `tracker.observation_retention` | `336h` | How long the log of playback state transitions is kept. The plays themselves are kept forever. |

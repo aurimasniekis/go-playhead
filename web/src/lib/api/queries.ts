@@ -155,14 +155,16 @@ export interface PlayFilters {
   track_id?: string
   artist_id?: string
   album_id?: string
+  /** Also list short listens (`include_all`). */
+  all?: boolean
 }
 
 /** The history, newest first, one cursor page at a time. */
 export const playsInfiniteQuery = (f: PlayFilters = {}, limit = 50) =>
   infiniteQueryOptions({
-    queryKey: [...qk.plays, 'list', { q: f.q ?? '', source: f.source ?? '', track_id: f.track_id ?? '', artist_id: f.artist_id ?? '', album_id: f.album_id ?? '' }] as const,
+    queryKey: [...qk.plays, 'list', { q: f.q ?? '', source: f.source ?? '', track_id: f.track_id ?? '', artist_id: f.artist_id ?? '', album_id: f.album_id ?? '', all: f.all ?? false }] as const,
     initialPageParam: '',
-    queryFn: ({ pageParam, signal }) => api<PlayPage>('/plays', { query: { limit, q: f.q, source: f.source, track_id: f.track_id, artist_id: f.artist_id, album_id: f.album_id, cursor: pageParam }, signal }),
+    queryFn: ({ pageParam, signal }) => api<PlayPage>('/plays', { query: { limit, q: f.q, source: f.source, track_id: f.track_id, artist_id: f.artist_id, album_id: f.album_id, include_all: f.all || undefined, cursor: pageParam }, signal }),
     getNextPageParam: (last) => last.next_cursor || undefined,
   })
 
@@ -232,50 +234,50 @@ export const likedInfiniteQuery = infiniteQueryOptions({
 /** A statistics period as the API takes it (see `Period` in lib/stats.ts). */
 type StatsPeriod = NonNullable<operations['stats-summary']['parameters']['query']>['period']
 
-export const statsSummaryQuery = (period: StatsPeriod) =>
+export const statsSummaryQuery = (period: StatsPeriod, all = false) =>
   queryOptions({
-    queryKey: [...qk.stats, 'summary', period] as const,
-    queryFn: ({ signal }) => api<StatsSummary>('/stats/summary', { query: { period }, signal }),
+    queryKey: [...qk.stats, 'summary', period, all] as const,
+    queryFn: ({ signal }) => api<StatsSummary>('/stats/summary', { query: { period, include_all: all || undefined }, signal }),
   })
 
-export const statsTimelineQuery = (period: StatsPeriod) =>
+export const statsTimelineQuery = (period: StatsPeriod, all = false) =>
   queryOptions({
-    queryKey: [...qk.stats, 'timeline', period] as const,
+    queryKey: [...qk.stats, 'timeline', period, all] as const,
     // No `bucket`: the server picks a step that suits the length of the range.
-    queryFn: ({ signal }) => api<StatsTimeline>('/stats/timeline', { query: { period }, signal }),
+    queryFn: ({ signal }) => api<StatsTimeline>('/stats/timeline', { query: { period, include_all: all || undefined }, signal }),
   })
 
 export type TopKind = 'tracks' | 'artists' | 'albums'
 export type TopBy = 'plays' | 'time'
 
-export const statsTopQuery = (period: StatsPeriod, kind: TopKind, by: TopBy, limit = 10) =>
+export const statsTopQuery = (period: StatsPeriod, kind: TopKind, by: TopBy, all = false, limit = 10) =>
   queryOptions({
-    queryKey: [...qk.stats, 'top', period, kind, by, limit] as const,
-    queryFn: ({ signal }) => api<StatsTop>('/stats/top', { query: { period, kind, by, limit }, signal }),
+    queryKey: [...qk.stats, 'top', period, kind, by, all, limit] as const,
+    queryFn: ({ signal }) => api<StatsTop>('/stats/top', { query: { period, kind, by, limit, include_all: all || undefined }, signal }),
   })
 
-export const statsHeatmapQuery = (period: StatsPeriod) =>
+export const statsHeatmapQuery = (period: StatsPeriod, all = false) =>
   queryOptions({
-    queryKey: [...qk.stats, 'heatmap', period] as const,
-    queryFn: ({ signal }) => api<StatsHeatmap>('/stats/heatmap', { query: { period }, signal }),
+    queryKey: [...qk.stats, 'heatmap', period, all] as const,
+    queryFn: ({ signal }) => api<StatsHeatmap>('/stats/heatmap', { query: { period, include_all: all || undefined }, signal }),
   })
 
-export const statsStreaksQuery = (period: StatsPeriod) =>
+export const statsStreaksQuery = (period: StatsPeriod, all = false) =>
   queryOptions({
-    queryKey: [...qk.stats, 'streaks', period] as const,
-    queryFn: ({ signal }) => api<StatsStreaks>('/stats/streaks', { query: { period }, signal }),
+    queryKey: [...qk.stats, 'streaks', period, all] as const,
+    queryFn: ({ signal }) => api<StatsStreaks>('/stats/streaks', { query: { period, include_all: all || undefined }, signal }),
   })
 
-export const statsBreakdownQuery = (period: StatsPeriod, by: 'device' | 'device_type' | 'context_type' | 'kind' | 'source' | 'platform') =>
+export const statsBreakdownQuery = (period: StatsPeriod, by: 'device' | 'device_type' | 'context_type' | 'kind' | 'source' | 'platform', all = false) =>
   queryOptions({
-    queryKey: [...qk.stats, 'breakdown', period, by] as const,
-    queryFn: ({ signal }) => api<StatsBreakdown>('/stats/breakdown', { query: { period, by }, signal }),
+    queryKey: [...qk.stats, 'breakdown', period, by, all] as const,
+    queryFn: ({ signal }) => api<StatsBreakdown>('/stats/breakdown', { query: { period, by, include_all: all || undefined }, signal }),
   })
 
-export const statsDiscoveryQuery = (period: StatsPeriod, limit = 8) =>
+export const statsDiscoveryQuery = (period: StatsPeriod, all = false, limit = 8) =>
   queryOptions({
-    queryKey: [...qk.stats, 'discovery', period, limit] as const,
-    queryFn: ({ signal }) => api<StatsDiscovery>('/stats/discovery', { query: { period, limit }, signal }),
+    queryKey: [...qk.stats, 'discovery', period, all, limit] as const,
+    queryFn: ({ signal }) => api<StatsDiscovery>('/stats/discovery', { query: { period, limit, include_all: all || undefined }, signal }),
   })
 
 /** An import still being worked on; the list refetches while one exists. */

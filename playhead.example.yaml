@@ -135,6 +135,10 @@ import:
   # Maximum size of one uploaded Spotify history export (zip or JSON) in bytes.
   max_upload_bytes: 536870912
 
+stats:
+  # A play counts in the history and in every statistic only when at least this percentage of the track was listened to. 0 counts every play. Shorter plays are still recorded and can be shown with include_all.
+  min_listened_percent: 35
+
 events:
   pulse:
     # Publish events to Pulse.
