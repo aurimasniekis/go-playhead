@@ -34,6 +34,11 @@ type Tracker struct {
 	ObservationRetention time.Duration `yaml:"observation_retention" desc:"How long the log of playback state transitions is kept (the plays themselves are kept forever)."`
 }
 
+// Stats configures which plays count in the history and the statistics.
+type Stats struct {
+	MinListenedPercent int `yaml:"min_listened_percent" desc:"A play counts in the history and in every statistic only when at least this percentage of the track was listened to. 0 counts every play. Shorter plays are still recorded and can be shown with include_all."`
+}
+
 // Import configures history imports.
 type Import struct {
 	MaxUploadBytes int64 `yaml:"max_upload_bytes" desc:"Maximum size of one uploaded Spotify history export (zip or JSON) in bytes."`
@@ -98,6 +103,9 @@ func (c *Config) validateSpotify() []error {
 		if d.v < d.min || d.v > d.max {
 			add(d.key, "must be between %s and %s", d.min, d.max)
 		}
+	}
+	if c.Stats.MinListenedPercent < 0 || c.Stats.MinListenedPercent > 100 {
+		add("stats.min_listened_percent", "must be between 0 and 100")
 	}
 	if c.Import.MaxUploadBytes < 1024 {
 		add("import.max_upload_bytes", "must be at least 1024")

@@ -338,3 +338,55 @@ func TestEnrichmentCompletesImportedTracks(t *testing.T) {
 		t.Fatal("a track Spotify no longer has was looked up again")
 	}
 }
+
+// A play imported for a track first seen in the import is stored with length 0
+// (the track is a name-only stub). It counts while the length is unknown; once
+// the enrichment learns the length, the minimum listened share applies to it.
+func TestEnrichmentAppliesMinListenedShareToImportedPlays(t *testing.T) {
+	e, fake := spotifyEnv(t, apptest.WithConfig(func(c *config.Config) { c.Spotify.BackgroundEvery = time.Second }))
+	connectSpotify(t, e, e.Admin)
+	fake.Handle("GET /tracks/X", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(spotifytest.Track("X", "Old X", 200_000))
+	})
+	data, _ := json.Marshal([]map[string]any{
+		historyRow("2024-05-01T10:03:20Z", "X", "Old X", 10_000, nil),  // 5 % of the track: short
+		historyRow("2024-05-02T10:03:20Z", "X", "Old X", 200_000, nil), // all of it
+	})
+	upload(t, e.Admin, "Streaming_History_Audio_2024_0.json", data)
+	if err := e.App.Svc.Imports.ProcessAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	count := func(query string) int {
+		var m struct {
+			Items []struct {
+				ListenedMS int64 `json:"listened_ms"`
+				Short      bool  `json:"short"`
+			} `json:"items"`
+		}
+		e.Admin.MustDo(http.MethodGet, "/plays"+query, nil, http.StatusOK, &m)
+		return len(m.Items)
+	}
+	if n := count(""); n != 2 {
+		t.Fatalf("before the length is known: %d plays shown, want 2 (nothing to take a share of)", n)
+	}
+	for range 3 {
+		e.Clock.Advance(5 * time.Second)
+		if err := e.App.RunJob(context.Background(), "metadata.enrich"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := count(""); n != 1 {
+		t.Fatalf("after enrichment: %d plays shown, want 1 (the short one hidden)", n)
+	}
+	if n := count("?include_all=true"); n != 2 {
+		t.Fatalf("after enrichment with include_all: %d plays shown, want 2", n)
+	}
+	var s struct {
+		Started int64 `json:"started"`
+	}
+	e.Admin.MustDo(http.MethodGet, "/stats/summary?period=all", nil, http.StatusOK, &s)
+	if s.Started != 1 {
+		t.Fatalf("statistics count %d plays, want 1", s.Started)
+	}
+}

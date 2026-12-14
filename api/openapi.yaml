@@ -1196,6 +1196,9 @@ components:
         seeks:
           format: int64
           type: integer
+        short:
+          description: "True for a short listen: a finished play listened to for less than stats.min_listened_percent of the track. Short plays are left out of the history and the statistics unless include_all is set. Not the counted of the Pulse events, which is about tracker.min_play."
+          type: boolean
         shuffle:
           type: boolean
         skipped:
@@ -1236,6 +1239,7 @@ components:
         - source
         - sources
         - revision
+        - short
       type: object
     PlayInBody:
       additionalProperties: false
@@ -2258,6 +2262,13 @@ paths:
           schema:
             maxLength: 64
             type: string
+        - description: Also count short listens (less than stats.min_listened_percent of the track) in the totals and counts.
+          explode: false
+          in: query
+          name: include_all
+          schema:
+            description: Also count short listens (less than stats.min_listened_percent of the track) in the totals and counts.
+            type: boolean
       responses:
         "200":
           content:
@@ -2287,6 +2298,13 @@ paths:
           schema:
             maxLength: 64
             type: string
+        - description: Also count short listens (less than stats.min_listened_percent of the track) in the totals and counts.
+          explode: false
+          in: query
+          name: include_all
+          schema:
+            description: Also count short listens (less than stats.min_listened_percent of the track) in the totals and counts.
+            type: boolean
       responses:
         "200":
           content:
@@ -3545,7 +3563,7 @@ paths:
       x-permission: library.write
   /plays:
     get:
-      description: Recorded plays, newest first. Filter by time range, track, artist, album, context, device or text.
+      description: Recorded plays, newest first. Filter by time range, track, artist, album, context, device or text. Short listens (less than stats.min_listened_percent of the track, 35% by default) are left out unless include_all is set.
       operationId: list-plays
       parameters:
         - description: Opaque cursor from a previous page's next_cursor.
@@ -3639,6 +3657,13 @@ paths:
             format: int64
             minimum: 0
             type: integer
+        - description: "Also list short listens: finished plays listened to for less than stats.min_listened_percent of the track. Without it they are left out. Each play's short says which it is."
+          explode: false
+          in: query
+          name: include_all
+          schema:
+            description: "Also list short listens: finished plays listened to for less than stats.min_listened_percent of the track. Without it they are left out. Each play's short says which it is."
+            type: boolean
       responses:
         "200":
           content:
@@ -3889,6 +3914,13 @@ paths:
             description: End of the range, exclusive (RFC 3339); default now.
             format: date-time
             type: string
+        - description: Count every recorded play. Without it, plays listened to for less than stats.min_listened_percent of the track (35% by default) are left out of every figure.
+          explode: false
+          in: query
+          name: include_all
+          schema:
+            description: Count every recorded play. Without it, plays listened to for less than stats.min_listened_percent of the track (35% by default) are left out of every figure.
+            type: boolean
         - explode: false
           in: query
           name: by
@@ -3959,6 +3991,13 @@ paths:
             description: End of the range, exclusive (RFC 3339); default now.
             format: date-time
             type: string
+        - description: Count every recorded play. Without it, plays listened to for less than stats.min_listened_percent of the track (35% by default) are left out of every figure.
+          explode: false
+          in: query
+          name: include_all
+          schema:
+            description: Count every recorded play. Without it, plays listened to for less than stats.min_listened_percent of the track (35% by default) are left out of every figure.
+            type: boolean
         - explode: false
           in: query
           name: limit
@@ -4025,6 +4064,13 @@ paths:
             description: End of the range, exclusive (RFC 3339); default now.
             format: date-time
             type: string
+        - description: Count every recorded play. Without it, plays listened to for less than stats.min_listened_percent of the track (35% by default) are left out of every figure.
+          explode: false
+          in: query
+          name: include_all
+          schema:
+            description: Count every recorded play. Without it, plays listened to for less than stats.min_listened_percent of the track (35% by default) are left out of every figure.
+            type: boolean
       responses:
         "200":
           content:
@@ -4082,6 +4128,13 @@ paths:
             description: End of the range, exclusive (RFC 3339); default now.
             format: date-time
             type: string
+        - description: Count every recorded play. Without it, plays listened to for less than stats.min_listened_percent of the track (35% by default) are left out of every figure.
+          explode: false
+          in: query
+          name: include_all
+          schema:
+            description: Count every recorded play. Without it, plays listened to for less than stats.min_listened_percent of the track (35% by default) are left out of every figure.
+            type: boolean
       responses:
         "200":
           content:
@@ -4139,6 +4192,13 @@ paths:
             description: End of the range, exclusive (RFC 3339); default now.
             format: date-time
             type: string
+        - description: Count every recorded play. Without it, plays listened to for less than stats.min_listened_percent of the track (35% by default) are left out of every figure.
+          explode: false
+          in: query
+          name: include_all
+          schema:
+            description: Count every recorded play. Without it, plays listened to for less than stats.min_listened_percent of the track (35% by default) are left out of every figure.
+            type: boolean
       responses:
         "200":
           content:
@@ -4196,6 +4256,13 @@ paths:
             description: End of the range, exclusive (RFC 3339); default now.
             format: date-time
             type: string
+        - description: Count every recorded play. Without it, plays listened to for less than stats.min_listened_percent of the track (35% by default) are left out of every figure.
+          explode: false
+          in: query
+          name: include_all
+          schema:
+            description: Count every recorded play. Without it, plays listened to for less than stats.min_listened_percent of the track (35% by default) are left out of every figure.
+            type: boolean
         - description: "Step size. Default: chosen from the length of the range."
           explode: false
           in: query
@@ -4265,6 +4332,13 @@ paths:
             description: End of the range, exclusive (RFC 3339); default now.
             format: date-time
             type: string
+        - description: Count every recorded play. Without it, plays listened to for less than stats.min_listened_percent of the track (35% by default) are left out of every figure.
+          explode: false
+          in: query
+          name: include_all
+          schema:
+            description: Count every recorded play. Without it, plays listened to for less than stats.min_listened_percent of the track (35% by default) are left out of every figure.
+            type: boolean
         - description: What to rank. contexts are the playlists, albums and artists playback was started from.
           explode: false
           in: query
@@ -4496,6 +4570,13 @@ paths:
           schema:
             maxLength: 64
             type: string
+        - description: Also count short listens (less than stats.min_listened_percent of the track) in the totals and counts.
+          explode: false
+          in: query
+          name: include_all
+          schema:
+            description: Also count short listens (less than stats.min_listened_percent of the track) in the totals and counts.
+            type: boolean
       responses:
         "200":
           content:

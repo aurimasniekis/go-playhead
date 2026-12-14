@@ -24,7 +24,7 @@ so it needs the listed permission. Arguments are the operation's path and query 
 | `list_imports` | read | `history.read` | List the history imports. Uploaded Spotify history exports and how far each one is. Exports are uploaded in the web UI (Settings, Import). |
 | `list_playlist_items` | read | `library.read` | List a playlist's tracks. |
 | `list_playlists` | read | `library.read` | List the playlists. The playlists the connected account owns or follows. |
-| `list_plays` | read | `history.read` | List the listening history. Recorded plays, newest first. Filter by time range, track, artist, album, context, device or text. |
+| `list_plays` | read | `history.read` | List the listening history. Recorded plays, newest first. Filter by time range, track, artist, album, context, device or text. Short listens (less than stats.min_listened_percent of the track, 35% by default) are left out unless include_all is set. |
 | `list_saved_tracks` | read | `library.read` | List the saved tracks. The connected account's saved (liked) tracks, newest first. |
 | `pause` | write | `playback.control` | Pause playback. Pauses the active device. Spotify takes a moment to apply a command: call poll_playback afterwards to see the result. |
 | `play` | write | `playback.control` | Start or resume playback. With no arguments, resumes. With uris, plays those tracks. With context_uri, plays an album, artist, playlist or show. Fails with no_active_device when no device is active: list the devices and pass device_id. Needs Spotify Premium. Spotify takes a moment to apply a command: call poll_playback afterwards to see the result. |

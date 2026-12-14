@@ -256,6 +256,13 @@ func UpsertItem(ctx context.Context, tx *sql.Tx, now time.Time, it *spotify.Item
 	if err != nil {
 		return "", err
 	}
+	// Plays of a track first seen as a stub (an import) were stored with length 0;
+	// now the length is known, so the minimum listened share can apply to them.
+	if it.DurationMS > 0 {
+		if _, err := tx.ExecContext(ctx, `UPDATE plays SET duration_ms = ? WHERE track_id = ? AND duration_ms = 0`, it.DurationMS, id); err != nil {
+			return "", err
+		}
+	}
 	if len(it.Artists) > 0 {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM track_artists WHERE track_id = ?`, id); err != nil {
 			return "", err

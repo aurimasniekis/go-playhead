@@ -13,6 +13,7 @@ import { useDebouncedValue } from '@/lib/debounce'
 import { formatListened, formatTime } from '@/lib/format'
 import { groupByDay } from '@/lib/playback'
 import { can, useSession } from '@/lib/session'
+import { ShowAllPlays } from '@/components/ShowAllPlays'
 import { PlayBadges } from './PlayBadges'
 import { PlayDetail } from './PlayDetail'
 
@@ -28,6 +29,8 @@ export interface HistoryScope {
   track_id?: string | undefined
   artist_id?: string | undefined
   album_id?: string | undefined
+  /** Also show short listens (`?all=1`). */
+  all?: boolean | undefined
 }
 
 function scopeText(s: HistoryScope): string | undefined {
@@ -45,11 +48,13 @@ export function HistoryPage({ scope = {} }: { scope?: HistoryScope }) {
   const q = useDebouncedValue(text.trim(), 300)
   const [openId, setOpenId] = React.useState<string>()
   const canRead = can(session, 'history.read')
-  const plays = useInfiniteQuery({ ...playsInfiniteQuery({ q, source, track_id: scope.track_id, artist_id: scope.artist_id, album_id: scope.album_id }), enabled: canRead, placeholderData: (prev) => prev })
+  const plays = useInfiniteQuery({ ...playsInfiniteQuery({ q, source, track_id: scope.track_id, artist_id: scope.artist_id, album_id: scope.album_id, all: scope.all }), enabled: canRead, placeholderData: (prev) => prev })
   const items = React.useMemo(() => plays.data?.pages.flatMap((p) => p.items) ?? [], [plays.data])
   const groups = React.useMemo(() => groupByDay(items, (p) => p.started_at), [items])
   const scoped = scopeText(scope)
   const filtered = q !== '' || source !== '' || !!scoped
+  const all = scope.all === true
+  const setAll = (v: boolean) => void navigate({ to: '/history', search: { ...scope, all: v || undefined }, replace: true })
 
   return (
     <PageContainer>
@@ -72,12 +77,12 @@ export function HistoryPage({ scope = {} }: { scope?: HistoryScope }) {
           </NativeSelect>
         </form>
 
+        <ShowAllPlays checked={all} onCheckedChange={setAll} hint="Off: plays listened to for less than the minimum share of the track are left out of the history." />
+
         {scoped && (
           <div className="flex items-center justify-between gap-3 rounded-lg border border-subtle bg-surface px-3.5 py-2.5 text-[13px]">
             <p className="min-w-0 text-secondary">Showing the plays of {scoped}.</p>
-            <Button onClick={() => void navigate({ to: '/history', search: {} })}>
-              Show all plays
-            </Button>
+            <Button onClick={() => void navigate({ to: '/history', search: { all: scope.all } })}>Clear filter</Button>
           </div>
         )}
 
@@ -94,14 +99,14 @@ export function HistoryPage({ scope = {} }: { scope?: HistoryScope }) {
           <EmptyState
             icon={History}
             title={filtered ? 'No plays match' : 'Nothing has been recorded yet'}
-            description={filtered ? 'Try a different search or source.' : 'Plays appear here as soon as PlayHead sees something playing.'}
+            description={filtered ? 'Try a different search or source.' : all ? 'Plays appear here as soon as PlayHead sees something playing.' : 'Plays appear here as soon as PlayHead sees something playing. Short listens are hidden; turn on Show all plays to see them.'}
             action={
               filtered ? (
                 <Button
                   onClick={() => {
                     setText('')
                     setSource('')
-                    if (scoped) void navigate({ to: '/history', search: {} })
+                    if (scoped) void navigate({ to: '/history', search: { all: scope.all } })
                   }}
                 >
                   Clear filters
@@ -124,6 +129,7 @@ export function HistoryPage({ scope = {} }: { scope?: HistoryScope }) {
                   title={p.track.name}
                   subtitle={p.track.artist_names}
                   badges={<PlayBadges p={p} />}
+                  className={p.short ? 'border-l-2 border-dashed border-strong' : undefined}
                   meta={
                     <>
                       <span className="block">{formatTime(p.started_at)}</span>

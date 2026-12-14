@@ -6,6 +6,30 @@ generated from Conventional Commits by the release workflow.
 
 ## [Unreleased]
 
+### Added
+
+- `stats.min_listened_percent` (environment `PLAYHEAD_STATS_MIN_LISTENED_PERCENT`, default `35`, `0` turns it off): a play
+  shows in the history and counts in every statistic only when at least that share of the track was listened to.
+  Nothing is skipped or deleted: such plays are still recorded, published to Pulse and imported as before. Plays of
+  an unknown track length, plays with an estimated listening time and the play that is still open always count.
+  No schema change. The history, the statistics and the track, artist and album details leave short plays out
+  by default; `include_all=true` (API and MCP tools) and **Show all plays** (History and Statistics, `?all=1`) bring
+  them back, and each play has a `short` field (true for a short listen; not the `counted` of the Pulse events). In the History a short play has a dashed edge and a **Short
+  listen** badge.
+
+### Fixed
+
+- Plays imported for a track first seen in the import (a name-only entry with no length) are now subject to
+  `stats.min_listened_percent` too: the metadata job fills in the length of a track's plays when it learns the track's
+  length, and a migration (`backfill_play_durations`) does it once for plays already stored.
+- The "new tracks" and "new artists" figures and the discovery lists were slow with the minimum listened share on (about
+  2 s at 400,000 plays); they are computed from the plays in the range now.
+
+### Changed
+
+- Statistics and the History no longer include plays listened to for less than 35 % of the track unless
+  `include_all` is set. Set `stats.min_listened_percent` to `0` for the earlier behaviour.
+
 ### Security
 
 - Build with Go 1.27.5 instead of 1.27.4. Go 1.27.4 has six standard library vulnerabilities in `net/http`, HTTP/2,

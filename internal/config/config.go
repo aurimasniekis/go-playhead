@@ -31,6 +31,7 @@ type Config struct {
 	Spotify  Spotify  `yaml:"spotify"`
 	Tracker  Tracker  `yaml:"tracker"`
 	Import   Import   `yaml:"import"`
+	Stats    Stats    `yaml:"stats"`
 	Events   Events   `yaml:"events"`
 	Secrets  Secrets  `yaml:"secrets"`
 }
@@ -166,6 +167,7 @@ func Defaults() Config {
 		Spotify: spotifyDefaults(),
 		Tracker: trackerDefaults(),
 		Import:  Import{MaxUploadBytes: 512 << 20},
+		Stats:   Stats{MinListenedPercent: 35},
 		Events: Events{Pulse: Pulse{
 			Source:       "playhead",
 			PollInterval: 2 * time.Second,

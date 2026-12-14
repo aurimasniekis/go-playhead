@@ -22,6 +22,33 @@ The period selector on **Statistics** (and the `period` parameter of the API and
 The API also takes explicit `from` and `to` (RFC 3339; `to` is exclusive), which override the period. The page keeps
 the period in the address (`/stats?period=90d`), so a view can be shared.
 
+## Which plays count
+
+A play only counts when it was listened to for at least `stats.min_listened_percent` of the track (35 % by default). A
+song skipped after 20 s of a 4-minute track is still **recorded**, and still published to Pulse, but it is left out of
+the **History** and of every figure on this page: listening time, plays, tracks, artists, albums, the top lists,
+the timeline, the heatmap, streaks, the breakdowns and what is new. The track, artist and album details count the same
+way. A play counts when `listened × 100 ≥ percent × track length`, so exactly 35 % counts and one millisecond less does not.
+A play also counts, whatever its share, when:
+
+- the track's length is not known (the length recorded with the play is 0), as there is nothing to take a share of;
+- its listening time is an estimate (marked **Estimated**, as for plays recovered from Spotify's recently played list);
+- it is still playing: the open play is not final yet.
+
+Imported plays use Spotify's own listening time, so the rule applies to them once the track's length is known. An
+imported track starts as a name-only entry with no length, so its plays count at first; when the metadata job
+(`metadata.enrich`) fills in the track, it also fills in the length of every play of it, and the rule applies from then
+on. The same is done once, when upgrading, for plays already stored. Only a track Spotify no longer has keeps a
+length of 0, so its imported plays always count.
+
+**Show all plays** on **History** and on **Statistics** (`?all=1` in the address) turns the rule off for that view;
+short plays then show in the history with a dashed edge and a **Short listen** badge. The API and the MCP tools take
+`include_all=true` on `list_plays`, `get_track`, `get_artist`, `get_album` and every `stats_*` tool, and each play
+carries `short` (true for a short listen; not the `counted` of the Pulse events, which is about `tracker.min_play`). Setting `stats.min_listened_percent` to `0` turns the rule off everywhere.
+
+Both this rule and `tracker.min_play` apply: among the plays that count, **Plays** and the counts of different
+tracks still need `tracker.min_play` of listening, as described below.
+
 ## What it shows
 
 **Totals** for the period:

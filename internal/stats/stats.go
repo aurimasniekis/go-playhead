@@ -21,11 +21,18 @@ type Service struct {
 	// MinPlay is how long a play must have been listened to to count as a
 	// play (shorter ones still add listening time).
 	MinPlay time.Duration
+	// MinListenedPercent is stats.min_listened_percent: plays listened to for
+	// less than this share of the track are left out of every statistic unless
+	// the range asks for all plays. 0 leaves none out. The rule itself is
+	// domain.CountedPlay.
+	MinListenedPercent int
 }
 
 // Range is a half-open time range. A zero From means "from the first play".
 type Range struct {
 	From, To time.Time
+	// IncludeAll counts every recorded play, the short ones too.
+	IncludeAll bool
 }
 
 // Periods are the named ranges Resolve accepts.
@@ -95,6 +102,50 @@ func (s *Service) out(r Range) RangeOut {
 
 func (s *Service) minMS() int64 { return s.MinPlay.Milliseconds() }
 
+// counted is the condition that keeps short listens out of a query over the
+// plays table (alias is its name in the query). It is the only place
+// statistics apply the minimum listened share.
+func (s *Service) counted(r Range, alias string) string {
+	if r.IncludeAll {
+		return domain.CountedPlay(alias, 0)
+	}
+	return domain.CountedPlay(alias, s.MinListenedPercent)
+}
+
+// firstPlayed is the SQL for the tracks (kind "tracks") or artists (kind
+// "artists") first heard in the range, as rows of (id, first): the id and when
+// it was first played. With every play counted it comes from the stored
+// first_played_at. Otherwise it starts from the counted plays in the range and
+// keeps those with no earlier counted play, so something only ever heard in a
+// short listen is not a discovery, and the cost follows the range and not the
+// whole history. The arguments are in the order of the placeholders.
+func (s *Service) firstPlayed(r Range, kind string) (string, []any) {
+	cp := s.counted(r, "p")
+	if cp == "1 = 1" {
+		alias, table := "t", "tracks"
+		if kind == "artists" {
+			alias, table = "a", "artists"
+		}
+		w, args := r.where(alias + ".first_played_at")
+		return "SELECT " + alias + ".id AS id, " + alias + ".first_played_at AS first FROM " + table + " " + alias + " WHERE " + w, args
+	}
+	w, args := r.where("p.started_at")
+	q := "SELECT c.id AS id, c.first AS first FROM (SELECT p.track_id AS id, min(p.started_at) AS first FROM plays p WHERE " + w +
+		" AND " + cp + " GROUP BY p.track_id) c"
+	earlier := "SELECT 1 FROM plays q WHERE q.track_id = c.id"
+	if kind == "artists" {
+		// One row per track played in the range, then its artists.
+		q = "SELECT c.id AS id, c.first AS first FROM (SELECT ta.artist_id AS id, min(pt.first) AS first FROM (SELECT p.track_id AS id, min(p.started_at) AS first" +
+			" FROM plays p WHERE " + w + " AND " + cp + " GROUP BY p.track_id) pt JOIN track_artists ta ON ta.track_id = pt.id GROUP BY ta.artist_id) c"
+		earlier = "SELECT 1 FROM plays q JOIN track_artists tb ON tb.track_id = q.track_id WHERE tb.artist_id = c.id"
+	}
+	if !r.From.IsZero() {
+		q += " WHERE NOT EXISTS (" + earlier + " AND q.started_at < ? AND " + s.counted(r, "q") + ")"
+		args = append(args, r.From.UnixMilli())
+	}
+	return q, args
+}
+
 // ---------- summary ----------
 
 // Summary is the headline numbers of a range.
@@ -125,7 +176,7 @@ func (s *Service) Summary(ctx context.Context, r Range) (*Summary, error) {
 	err := s.DB.R.QueryRowContext(ctx, `SELECT coalesce(sum(p.listened_ms >= ?), 0), coalesce(sum(p.listened_ms), 0), count(*),
 			count(DISTINCT CASE WHEN p.listened_ms >= ? THEN p.track_id END), coalesce(sum(p.completed), 0), coalesce(sum(p.skipped), 0),
 			count(DISTINCT CASE WHEN p.listened_ms >= ? THEN t.album_id END), min(p.started_at), max(p.started_at)
-		FROM plays p JOIN tracks t ON t.id = p.track_id WHERE `+w,
+		FROM plays p JOIN tracks t ON t.id = p.track_id WHERE `+w+" AND "+s.counted(r, "p"),
 		append([]any{s.minMS(), s.minMS(), s.minMS()}, args...)...).
 		Scan(&out.Plays, &out.ListenedMS, &out.Started, &out.Tracks, &out.Completed, &out.Skipped, &out.Albums, &first, &last)
 	if err != nil {
@@ -136,12 +187,14 @@ func (s *Service) Summary(ctx context.Context, r Range) (*Summary, error) {
 		out.SkipRate = float64(out.Skipped) / float64(out.Started)
 	}
 	if err := s.DB.R.QueryRowContext(ctx, `SELECT count(DISTINCT ta.artist_id) FROM plays p JOIN track_artists ta ON ta.track_id = p.track_id
-		WHERE p.listened_ms >= ? AND `+w, append([]any{s.minMS()}, args...)...).Scan(&out.Artists); err != nil {
+		WHERE p.listened_ms >= ? AND `+w+" AND "+s.counted(r, "p"), append([]any{s.minMS()}, args...)...).Scan(&out.Artists); err != nil {
 		return nil, err
 	}
-	fw, fargs := r.where("first_played_at")
-	if err := s.DB.R.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM tracks WHERE `+fw+`), (SELECT count(*) FROM artists WHERE `+fw+`)`,
-		append(fargs, fargs...)...).Scan(&out.NewTracks, &out.NewArtists); err != nil {
+	tq, targs := s.firstPlayed(r, "tracks")
+	aq, aargs := s.firstPlayed(r, "artists")
+	//nolint:gosec // G202: the pieces are fixed text; every value is a placeholder
+	if err := s.DB.R.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM (`+tq+`)), (SELECT count(*) FROM (`+aq+`))`,
+		append(targs, aargs...)...).Scan(&out.NewTracks, &out.NewArtists); err != nil {
 		return nil, err
 	}
 	rows, err := s.rows(ctx, r)
@@ -172,7 +225,7 @@ type row struct {
 
 func (s *Service) rows(ctx context.Context, r Range) ([]row, error) {
 	w, args := r.where("started_at")
-	rs, err := s.DB.R.QueryContext(ctx, `SELECT started_at, listened_ms FROM plays WHERE listened_ms > 0 AND `+w+` ORDER BY started_at`, args...) //nolint:gosec // G202: w is built from fixed text and placeholders
+	rs, err := s.DB.R.QueryContext(ctx, `SELECT started_at, listened_ms FROM plays WHERE listened_ms > 0 AND `+w+" AND "+s.counted(r, "")+` ORDER BY started_at`, args...) //nolint:gosec // G202: w is built from fixed text and placeholders
 	if err != nil {
 		return nil, err
 	}
@@ -253,7 +306,7 @@ func (s *Service) Top(ctx context.Context, r Range, kind, by string, limit int) 
 	}
 	//nolint:gosec // G202: the pieces are fixed text chosen by a switch; every value is a placeholder
 	rows, err := s.DB.R.QueryContext(ctx, `SELECT `+sel+`, coalesce(sum(p.listened_ms >= ?), 0) AS n, coalesce(sum(p.listened_ms), 0) AS ms,
-		coalesce(sum(p.skipped), 0) AS sk FROM `+from+` WHERE `+w+` GROUP BY `+group+` HAVING `+having+` ORDER BY `+order+`, 3 LIMIT ?`,
+		coalesce(sum(p.skipped), 0) AS sk FROM `+from+` WHERE `+w+" AND "+s.counted(r, "p")+` GROUP BY `+group+` HAVING `+having+` ORDER BY `+order+`, 3 LIMIT ?`,
 		append(append([]any{s.minMS()}, args...), limit)...)
 	if err != nil {
 		return nil, err
@@ -525,7 +578,7 @@ func (s *Service) Breakdown(ctx context.Context, r Range, by string) (*Breakdown
 	w, args := r.where("p.started_at")
 	//nolint:gosec // G202: the pieces are fixed text chosen by a switch; every value is a placeholder
 	rows, err := s.DB.R.QueryContext(ctx, `SELECT `+key+` AS k, min(`+name+`), coalesce(sum(p.listened_ms >= ?), 0), coalesce(sum(p.listened_ms), 0) AS ms
-		FROM plays p `+join+` WHERE `+w+` GROUP BY k ORDER BY ms DESC, k`, append([]any{s.minMS()}, args...)...)
+		FROM plays p `+join+` WHERE `+w+" AND "+s.counted(r, "p")+` GROUP BY k ORDER BY ms DESC, k`, append([]any{s.minMS()}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -588,16 +641,19 @@ func (s *Service) Discovery(ctx context.Context, r Range, limit int) (*Discovery
 		}
 		return rows.Err()
 	}
-	w, args := r.where("a.first_played_at")
-	if err := load(`SELECT a.id, a.spotify_uri, a.name, '', a.image_url, a.first_played_at,
-			(SELECT count(*) FROM plays p JOIN track_artists ta ON ta.track_id = p.track_id WHERE ta.artist_id = a.id AND p.listened_ms >= ?) AS n
-		FROM artists a WHERE `+w+` ORDER BY n DESC, a.first_played_at DESC LIMIT ?`, &out.Artists, append(append([]any{s.minMS()}, args...), limit)...); err != nil {
+	cp := s.counted(r, "p")
+	fq, args := s.firstPlayed(r, "artists")
+	//nolint:gosec // G202: the pieces are fixed text; every value is a placeholder
+	if err := load(`SELECT a.id, a.spotify_uri, a.name, '', a.image_url, f.first,
+			(SELECT count(*) FROM plays p JOIN track_artists ta ON ta.track_id = p.track_id WHERE ta.artist_id = a.id AND p.listened_ms >= ? AND `+cp+`) AS n
+		FROM (`+fq+`) f JOIN artists a ON a.id = f.id ORDER BY n DESC, f.first DESC LIMIT ?`, &out.Artists, append(append([]any{s.minMS()}, args...), limit)...); err != nil {
 		return nil, err
 	}
-	w, args = r.where("t.first_played_at")
-	err := load(`SELECT t.id, t.spotify_uri, t.name, t.artist_names, coalesce(al.image_url_small, ''), t.first_played_at,
-			(SELECT count(*) FROM plays p WHERE p.track_id = t.id AND p.listened_ms >= ?) AS n
-		FROM tracks t LEFT JOIN albums al ON al.id = t.album_id WHERE `+w+` ORDER BY n DESC, t.first_played_at DESC LIMIT ?`,
+	fq, args = s.firstPlayed(r, "tracks")
+	//nolint:gosec // G202: the pieces are fixed text; every value is a placeholder
+	err := load(`SELECT t.id, t.spotify_uri, t.name, t.artist_names, coalesce(al.image_url_small, ''), f.first,
+			(SELECT count(*) FROM plays p WHERE p.track_id = t.id AND p.listened_ms >= ? AND `+cp+`) AS n
+		FROM (`+fq+`) f JOIN tracks t ON t.id = f.id LEFT JOIN albums al ON al.id = t.album_id ORDER BY n DESC, f.first DESC LIMIT ?`,
 		&out.Tracks, append(append([]any{s.minMS()}, args...), limit)...)
 	return out, err
 }

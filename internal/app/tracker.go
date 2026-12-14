@@ -29,11 +29,11 @@ func wireTracker(a *App, s *Services) error {
 			PauseGrace: c.PauseGrace, RecordPrivate: c.RecordPrivate},
 		OnPoll: func(outcome string) { a.Metrics.TrackerPolls.WithLabelValues(outcome).Inc() }}
 	s.Tracker = &tracker.Service{Store: st, Poller: p}
-	s.Plays = &plays.Service{Deps: s.Deps, MinPlay: c.MinPlay}
+	s.Plays = &plays.Service{Deps: s.Deps, MinPlay: c.MinPlay, MinListenedPercent: a.Cfg.Stats.MinListenedPercent}
 	s.SpotifyConn.OnChange = p.Nudge
 	s.Player = &player.Service{Deps: s.Deps, Client: s.Spotify, Nudge: p.Nudge}
 	h := &httpapi.Playback{Tracker: s.Tracker, Plays: s.Plays}
-	s.Stats = &stats.Service{Deps: s.Deps, MinPlay: c.MinPlay}
+	s.Stats = &stats.Service{Deps: s.Deps, MinPlay: c.MinPlay, MinListenedPercent: a.Cfg.Stats.MinListenedPercent}
 	s.registrars = append(s.registrars, h.Register, (&httpapi.Control{Svc: s.Player}).Register, (&httpapi.Stats{Svc: s.Stats}).Register)
 	a.runners = append(a.runners, p.Run)
 

@@ -113,7 +113,11 @@ func TestTrackerRecordsPlays(t *testing.T) {
 	fake.Play(a, 1000, true)
 	tick(e, 5*time.Second)
 
-	plays := listPlays(t, e, "")
+	// Song B was listened to for 22% of its length: short, so only include_all lists it.
+	if def := listPlays(t, e, ""); len(def) != 2 || def[1].Track.Name != "Song A" {
+		t.Fatalf("default history lists %d plays, want 2 (the short one hidden)", len(def))
+	}
+	plays := listPlays(t, e, "?include_all=true")
 	if len(plays) != 3 {
 		t.Fatalf("%d plays, want 3", len(plays))
 	}
@@ -138,7 +142,7 @@ func TestTrackerRecordsPlays(t *testing.T) {
 	if got := listPlays(t, e, "?track_id="+first.Track.ID); len(got) != 2 {
 		t.Fatalf("by track: %d", len(got))
 	}
-	if got := listPlays(t, e, "?q=song+b"); len(got) != 1 || got[0].ID != second.ID {
+	if got := listPlays(t, e, "?q=song+b&include_all=true"); len(got) != 1 || got[0].ID != second.ID {
 		t.Fatalf("by text: %+v", got)
 	}
 	if got := listPlays(t, e, "?min_listened_ms=100000"); len(got) != 1 {
@@ -169,7 +173,7 @@ func TestTrackerRecordsPlays(t *testing.T) {
 			Plays int64  `json:"plays"`
 		} `json:"tracks"`
 	}
-	e.Admin.MustDo(http.MethodGet, "/artists/"+one.Track.Artists[1].ID, nil, http.StatusOK, &artist)
+	e.Admin.MustDo(http.MethodGet, "/artists/"+one.Track.Artists[1].ID+"?include_all=true", nil, http.StatusOK, &artist)
 	if artist.Name != "Guest" || artist.Totals.Plays != 2 || len(artist.Tracks) != 2 {
 		t.Fatalf("artist %+v", artist)
 	}
