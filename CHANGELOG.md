@@ -6,6 +6,8 @@ generated from Conventional Commits by the release workflow.
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-14
+
 ### Added
 
 - `stats.min_listened_percent` (environment `PLAYHEAD_STATS_MIN_LISTENED_PERCENT`, default `35`, `0` turns it off): a play
@@ -129,7 +131,8 @@ the [README](README.md).
 - The release archives include the guides.
 - The release workflow pins GoReleaser to an exact version.
 
-[Unreleased]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/aurimasniekis/go-playhead/releases/tag/v0.1.0
