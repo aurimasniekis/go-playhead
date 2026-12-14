@@ -112,23 +112,38 @@ func (s *Service) counted(r Range, alias string) string {
 	return domain.CountedPlay(alias, s.MinListenedPercent)
 }
 
-// firstPlayed is the SQL expression for when a track (kind "tracks", alias t)
-// or an artist (kind "artists", alias a) was first heard. With every play
-// counted it is the stored first_played_at; otherwise it is the start of the
-// first play that counts, so something only ever heard in a short listen is not
-// a discovery (it is NULL until a play counts).
-func (s *Service) firstPlayed(r Range, kind string) string {
+// firstPlayed is the SQL for the tracks (kind "tracks") or artists (kind
+// "artists") first heard in the range, as rows of (id, first): the id and when
+// it was first played. With every play counted it comes from the stored
+// first_played_at. Otherwise it starts from the counted plays in the range and
+// keeps those with no earlier counted play, so something only ever heard in a
+// short listen is not a discovery, and the cost follows the range and not the
+// whole history. The arguments are in the order of the placeholders.
+func (s *Service) firstPlayed(r Range, kind string) (string, []any) {
 	cp := s.counted(r, "p")
-	switch {
-	case kind == "tracks" && cp == "1 = 1":
-		return "t.first_played_at"
-	case kind == "artists" && cp == "1 = 1":
-		return "a.first_played_at"
-	case kind == "tracks":
-		return "(SELECT min(p.started_at) FROM plays p WHERE p.track_id = t.id AND " + cp + ")"
-	default:
-		return "(SELECT min(p.started_at) FROM plays p JOIN track_artists ta ON ta.track_id = p.track_id WHERE ta.artist_id = a.id AND " + cp + ")"
+	if cp == "1 = 1" {
+		alias, table := "t", "tracks"
+		if kind == "artists" {
+			alias, table = "a", "artists"
+		}
+		w, args := r.where(alias + ".first_played_at")
+		return "SELECT " + alias + ".id AS id, " + alias + ".first_played_at AS first FROM " + table + " " + alias + " WHERE " + w, args
 	}
+	w, args := r.where("p.started_at")
+	q := "SELECT c.id AS id, c.first AS first FROM (SELECT p.track_id AS id, min(p.started_at) AS first FROM plays p WHERE " + w +
+		" AND " + cp + " GROUP BY p.track_id) c"
+	earlier := "SELECT 1 FROM plays q WHERE q.track_id = c.id"
+	if kind == "artists" {
+		// One row per track played in the range, then its artists.
+		q = "SELECT c.id AS id, c.first AS first FROM (SELECT ta.artist_id AS id, min(pt.first) AS first FROM (SELECT p.track_id AS id, min(p.started_at) AS first" +
+			" FROM plays p WHERE " + w + " AND " + cp + " GROUP BY p.track_id) pt JOIN track_artists ta ON ta.track_id = pt.id GROUP BY ta.artist_id) c"
+		earlier = "SELECT 1 FROM plays q JOIN track_artists tb ON tb.track_id = q.track_id WHERE tb.artist_id = c.id"
+	}
+	if !r.From.IsZero() {
+		q += " WHERE NOT EXISTS (" + earlier + " AND q.started_at < ? AND " + s.counted(r, "q") + ")"
+		args = append(args, r.From.UnixMilli())
+	}
+	return q, args
 }
 
 // ---------- summary ----------
@@ -175,10 +190,10 @@ func (s *Service) Summary(ctx context.Context, r Range) (*Summary, error) {
 		WHERE p.listened_ms >= ? AND `+w+" AND "+s.counted(r, "p"), append([]any{s.minMS()}, args...)...).Scan(&out.Artists); err != nil {
 		return nil, err
 	}
-	tw, targs := r.where(s.firstPlayed(r, "tracks"))
-	aw, aargs := r.where(s.firstPlayed(r, "artists"))
+	tq, targs := s.firstPlayed(r, "tracks")
+	aq, aargs := s.firstPlayed(r, "artists")
 	//nolint:gosec // G202: the pieces are fixed text; every value is a placeholder
-	if err := s.DB.R.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM tracks t WHERE `+tw+`), (SELECT count(*) FROM artists a WHERE `+aw+`)`,
+	if err := s.DB.R.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM (`+tq+`)), (SELECT count(*) FROM (`+aq+`))`,
 		append(targs, aargs...)...).Scan(&out.NewTracks, &out.NewArtists); err != nil {
 		return nil, err
 	}
@@ -627,16 +642,18 @@ func (s *Service) Discovery(ctx context.Context, r Range, limit int) (*Discovery
 		return rows.Err()
 	}
 	cp := s.counted(r, "p")
-	w, args := r.where(s.firstPlayed(r, "artists"))
-	if err := load(`SELECT a.id, a.spotify_uri, a.name, '', a.image_url, `+s.firstPlayed(r, "artists")+`,
+	fq, args := s.firstPlayed(r, "artists")
+	//nolint:gosec // G202: the pieces are fixed text; every value is a placeholder
+	if err := load(`SELECT a.id, a.spotify_uri, a.name, '', a.image_url, f.first,
 			(SELECT count(*) FROM plays p JOIN track_artists ta ON ta.track_id = p.track_id WHERE ta.artist_id = a.id AND p.listened_ms >= ? AND `+cp+`) AS n
-		FROM artists a WHERE `+w+` ORDER BY n DESC, `+s.firstPlayed(r, "artists")+` DESC LIMIT ?`, &out.Artists, append(append([]any{s.minMS()}, args...), limit)...); err != nil {
+		FROM (`+fq+`) f JOIN artists a ON a.id = f.id ORDER BY n DESC, f.first DESC LIMIT ?`, &out.Artists, append(append([]any{s.minMS()}, args...), limit)...); err != nil {
 		return nil, err
 	}
-	w, args = r.where(s.firstPlayed(r, "tracks"))
-	err := load(`SELECT t.id, t.spotify_uri, t.name, t.artist_names, coalesce(al.image_url_small, ''), `+s.firstPlayed(r, "tracks")+`,
+	fq, args = s.firstPlayed(r, "tracks")
+	//nolint:gosec // G202: the pieces are fixed text; every value is a placeholder
+	err := load(`SELECT t.id, t.spotify_uri, t.name, t.artist_names, coalesce(al.image_url_small, ''), f.first,
 			(SELECT count(*) FROM plays p WHERE p.track_id = t.id AND p.listened_ms >= ? AND `+cp+`) AS n
-		FROM tracks t LEFT JOIN albums al ON al.id = t.album_id WHERE `+w+` ORDER BY n DESC, `+s.firstPlayed(r, "tracks")+` DESC LIMIT ?`,
+		FROM (`+fq+`) f JOIN tracks t ON t.id = f.id LEFT JOIN albums al ON al.id = t.album_id ORDER BY n DESC, f.first DESC LIMIT ?`,
 		&out.Tracks, append(append([]any{s.minMS()}, args...), limit)...)
 	return out, err
 }

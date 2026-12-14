@@ -35,12 +35,16 @@ A play also counts, whatever its share, when:
 - its listening time is an estimate (marked **Estimated**, as for plays recovered from Spotify's recently played list);
 - it is still playing: the open play is not final yet.
 
-Imported plays use Spotify's own listening time, so the rule applies to them when the track's length is known.
+Imported plays use Spotify's own listening time, so the rule applies to them once the track's length is known. An
+imported track starts as a name-only entry with no length, so its plays count at first; when the metadata job
+(`metadata.enrich`) fills in the track, it also fills in the length of every play of it, and the rule applies from then
+on. The same is done once, when upgrading, for plays already stored. Only a track Spotify no longer has keeps a
+length of 0, so its imported plays always count.
 
 **Show all plays** on **History** and on **Statistics** (`?all=1` in the address) turns the rule off for that view;
 short plays then show in the history with a dashed edge and a **Short listen** badge. The API and the MCP tools take
 `include_all=true` on `list_plays`, `get_track`, `get_artist`, `get_album` and every `stats_*` tool, and each play
-carries `counted`. Setting `stats.min_listened_percent` to `0` turns the rule off everywhere.
+carries `short` (true for a short listen; not the `counted` of the Pulse events, which is about `tracker.min_play`). Setting `stats.min_listened_percent` to `0` turns the rule off everywhere.
 
 Both this rule and `tracker.min_play` apply: among the plays that count, **Plays** and the counts of different
 tracks still need `tracker.min_play` of listening, as described below.

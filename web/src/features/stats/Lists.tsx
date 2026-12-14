@@ -13,8 +13,10 @@ const KIND_TITLE: Record<TopKind, string> = { tracks: 'Top tracks', artists: 'To
 const KIND_NOUN: Record<TopKind, string> = { tracks: 'track', artists: 'artist', albums: 'album' }
 
 /** The History page, narrowed to the plays of one track, artist or album. */
-function HistoryLink({ kind, id, label, className, children }: { kind: TopKind; id: string; label: string; className: string; children: React.ReactNode }) {
-  const search = kind === 'tracks' ? { track_id: id } : kind === 'artists' ? { artist_id: id } : { album_id: id }
+function HistoryLink({ kind, id, all, label, className, children }: { kind: TopKind; id: string; all: boolean; label: string; className: string; children: React.ReactNode }) {
+  const filter = kind === 'tracks' ? { track_id: id } : kind === 'artists' ? { artist_id: id } : { album_id: id }
+  // The History keeps the Statistics' "Show all plays", so both show the same plays.
+  const search = all ? { ...filter, all: true } : filter
   return (
     <Link to="/history" search={search} aria-label={label} className={className}>
       {children}
@@ -30,13 +32,13 @@ export function TopList({ period, all, kind, by }: { period: Period; all: boolea
     <div className="min-w-0">
       <h3 className="mb-2 px-1 text-micro text-muted">{KIND_TITLE[kind]}</h3>
       <QueryView query={q} title={KIND_TITLE[kind].toLowerCase()} height="h-64">
-        {(d) => <TopItems items={d.items} kind={kind} by={by} />}
+        {(d) => <TopItems items={d.items} kind={kind} by={by} all={all} />}
       </QueryView>
     </div>
   )
 }
 
-function TopItems({ items, kind, by }: { items: StatsTopItem[]; kind: TopKind; by: TopBy }) {
+function TopItems({ items, kind, by, all }: { items: StatsTopItem[]; kind: TopKind; by: TopBy; all: boolean }) {
   if (items.length === 0) return <div className="rounded-lg border border-subtle bg-surface"><Muted>Nothing played in this period.</Muted></div>
   const value = (i: StatsTopItem) => (by === 'time' ? i.listened_ms : i.plays)
   const max = items.reduce((m, i) => Math.max(m, value(i)), 0)
@@ -44,7 +46,7 @@ function TopItems({ items, kind, by }: { items: StatsTopItem[]; kind: TopKind; b
     <ol aria-label={KIND_TITLE[kind]} className="divide-y divide-subtle overflow-hidden rounded-lg border border-subtle bg-surface">
       {items.map((i) => (
         <li key={i.id}>
-          <HistoryLink kind={kind} id={i.id} label={`${i.name}${i.subtitle ? `, ${i.subtitle}` : ''}: ${by === 'time' ? formatHoursMinutes(i.listened_ms) : plural(i.plays, 'play')}. Show its plays`} className={rowClass}>
+          <HistoryLink kind={kind} id={i.id} all={all} label={`${i.name}${i.subtitle ? `, ${i.subtitle}` : ''}: ${by === 'time' ? formatHoursMinutes(i.listened_ms) : plural(i.plays, 'play')}. Show its plays`} className={rowClass}>
             <span className="w-5 shrink-0 text-right text-meta text-muted tabular">{i.rank}</span>
             <Artwork src={i.image_url} alt="" className="size-10 rounded-sm" iconClassName="size-1/2" />
             <span className="min-w-0 flex-1">
@@ -103,8 +105,8 @@ export function Discovery({ period, all }: { period: Period; all: boolean }) {
           <EmptyState icon={Music} title="Nothing new in this period" description="Artists and tracks you hear for the first time appear here." className="py-8" />
         ) : (
           <div className="grid gap-6 md:grid-cols-2">
-            <Discovered title="New artists" kind="artists" items={d.artists} />
-            <Discovered title="New tracks" kind="tracks" items={d.tracks} />
+            <Discovered title="New artists" kind="artists" items={d.artists} all={all} />
+            <Discovered title="New tracks" kind="tracks" items={d.tracks} all={all} />
           </div>
         )
       }
@@ -112,7 +114,7 @@ export function Discovery({ period, all }: { period: Period; all: boolean }) {
   )
 }
 
-function Discovered({ title, kind, items }: { title: string; kind: TopKind; items: StatsDiscovered[] }) {
+function Discovered({ title, kind, items, all }: { title: string; kind: TopKind; items: StatsDiscovered[]; all: boolean }) {
   return (
     <div className="min-w-0">
       <h3 className="mb-2 text-micro text-muted">{title}</h3>
@@ -122,7 +124,7 @@ function Discovered({ title, kind, items }: { title: string; kind: TopKind; item
         <ul aria-label={title} className="-mx-3 flex flex-col">
           {items.map((i) => (
             <li key={i.id}>
-              <HistoryLink kind={kind} id={i.id} label={`${i.name}${i.subtitle ? `, ${i.subtitle}` : ''}, first played ${formatDate(i.first_played_at)}. Show its plays`} className={rowClass}>
+              <HistoryLink kind={kind} id={i.id} all={all} label={`${i.name}${i.subtitle ? `, ${i.subtitle}` : ''}, first played ${formatDate(i.first_played_at)}. Show its plays`} className={rowClass}>
                 <Artwork src={i.image_url} alt="" className="size-10 rounded-sm" iconClassName="size-1/2" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[14px] leading-5 font-medium text-primary">{i.name}</span>

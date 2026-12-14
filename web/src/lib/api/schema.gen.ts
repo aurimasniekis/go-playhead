@@ -1738,8 +1738,6 @@ export interface components {
             /** @description Played to (nearly) the end. */
             completed: boolean;
             context?: components["schemas"]["Context"];
-            /** @description False for a short listen: a finished play listened to for less than stats.min_listened_percent of the track. Short plays are left out of the history and the statistics unless include_all is set. */
-            counted: boolean;
             device?: components["schemas"]["DeviceRef"];
             /**
              * Format: int64
@@ -1770,6 +1768,8 @@ export interface components {
             revision: number;
             /** Format: int64 */
             seeks: number;
+            /** @description True for a short listen: a finished play listened to for less than stats.min_listened_percent of the track. Short plays are left out of the history and the statistics unless include_all is set. Not the counted of the Pulse events, which is about tracker.min_play. */
+            short: boolean;
             shuffle?: boolean;
             /** @description Cut short by another track. */
             skipped: boolean;
@@ -3756,7 +3756,7 @@ export interface operations {
                 q?: string;
                 /** @description Only plays listened to for at least this long. */
                 min_listened_ms?: number;
-                /** @description Also list short listens: finished plays listened to for less than stats.min_listened_percent of the track. Without it they are left out. Each play's counted says which it is. */
+                /** @description Also list short listens: finished plays listened to for less than stats.min_listened_percent of the track. Without it they are left out. Each play's short says which it is. */
                 include_all?: boolean;
             };
             header?: never;

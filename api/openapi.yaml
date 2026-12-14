@@ -1159,9 +1159,6 @@ components:
           type: boolean
         context:
           $ref: "#/components/schemas/Context"
-        counted:
-          description: "False for a short listen: a finished play listened to for less than stats.min_listened_percent of the track. Short plays are left out of the history and the statistics unless include_all is set."
-          type: boolean
         device:
           $ref: "#/components/schemas/DeviceRef"
         duration_ms:
@@ -1199,6 +1196,9 @@ components:
         seeks:
           format: int64
           type: integer
+        short:
+          description: "True for a short listen: a finished play listened to for less than stats.min_listened_percent of the track. Short plays are left out of the history and the statistics unless include_all is set. Not the counted of the Pulse events, which is about tracker.min_play."
+          type: boolean
         shuffle:
           type: boolean
         skipped:
@@ -1239,7 +1239,7 @@ components:
         - source
         - sources
         - revision
-        - counted
+        - short
       type: object
     PlayInBody:
       additionalProperties: false
@@ -3657,12 +3657,12 @@ paths:
             format: int64
             minimum: 0
             type: integer
-        - description: "Also list short listens: finished plays listened to for less than stats.min_listened_percent of the track. Without it they are left out. Each play's counted says which it is."
+        - description: "Also list short listens: finished plays listened to for less than stats.min_listened_percent of the track. Without it they are left out. Each play's short says which it is."
           explode: false
           in: query
           name: include_all
           schema:
-            description: "Also list short listens: finished plays listened to for less than stats.min_listened_percent of the track. Without it they are left out. Each play's counted says which it is."
+            description: "Also list short listens: finished plays listened to for less than stats.min_listened_percent of the track. Without it they are left out. Each play's short says which it is."
             type: boolean
       responses:
         "200":

@@ -12,10 +12,18 @@ generated from Conventional Commits by the release workflow.
   shows in the history and counts in every statistic only when at least that share of the track was listened to.
   Nothing is skipped or deleted: such plays are still recorded, published to Pulse and imported as before. Plays of
   an unknown track length, plays with an estimated listening time and the play that is still open always count.
-  Without a migration. The history, the statistics and the track, artist and album details leave short plays out
+  No schema change. The history, the statistics and the track, artist and album details leave short plays out
   by default; `include_all=true` (API and MCP tools) and **Show all plays** (History and Statistics, `?all=1`) bring
-  them back, and each play has a `counted` field. In the History a short play has a dashed edge and a **Short
+  them back, and each play has a `short` field (true for a short listen; not the `counted` of the Pulse events). In the History a short play has a dashed edge and a **Short
   listen** badge.
+
+### Fixed
+
+- Plays imported for a track first seen in the import (a name-only entry with no length) are now subject to
+  `stats.min_listened_percent` too: the metadata job fills in the length of a track's plays when it learns the track's
+  length, and a migration (`backfill_play_durations`) does it once for plays already stored.
+- The "new tracks" and "new artists" figures and the discovery lists were slow with the minimum listened share on (about
+  2 s at 400,000 plays); they are computed from the plays in the range now.
 
 ### Changed
 

@@ -129,7 +129,7 @@ export function HistoryPage({ scope = {} }: { scope?: HistoryScope }) {
                   title={p.track.name}
                   subtitle={p.track.artist_names}
                   badges={<PlayBadges p={p} />}
-                  className={p.counted ? undefined : 'border-l-2 border-dashed border-strong'}
+                  className={p.short ? 'border-l-2 border-dashed border-strong' : undefined}
                   meta={
                     <>
                       <span className="block">{formatTime(p.started_at)}</span>

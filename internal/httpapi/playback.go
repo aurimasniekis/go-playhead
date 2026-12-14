@@ -33,7 +33,7 @@ type listPlaysIn struct {
 	Source        string    `query:"source" enum:"live,recent,import"`
 	Q             string    `query:"q" maxLength:"200" doc:"Text to find in the track, artist or album name."`
 	MinListenedMS int64     `query:"min_listened_ms" minimum:"0" doc:"Only plays listened to for at least this long."`
-	IncludeAll    bool      `query:"include_all" doc:"Also list short listens: finished plays listened to for less than stats.min_listened_percent of the track. Without it they are left out. Each play's counted says which it is."`
+	IncludeAll    bool      `query:"include_all" doc:"Also list short listens: finished plays listened to for less than stats.min_listened_percent of the track. Without it they are left out. Each play's short says which it is."`
 }
 
 type detailIn struct {

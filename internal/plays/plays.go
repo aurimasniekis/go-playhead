@@ -55,7 +55,7 @@ type Play struct {
 	Context     *catalog.Context `json:"context,omitempty"`
 	Platform    string           `json:"platform,omitempty" doc:"From imported history."`
 	Revision    int64            `json:"revision"`
-	Counted     bool             `json:"counted" doc:"False for a short listen: a finished play listened to for less than stats.min_listened_percent of the track. Short plays are left out of the history and the statistics unless include_all is set."`
+	Short       bool             `json:"short" doc:"True for a short listen: a finished play listened to for less than stats.min_listened_percent of the track. Short plays are left out of the history and the statistics unless include_all is set. Not the counted of the Pulse events, which is about tracker.min_play."`
 }
 
 // Filter narrows a list of plays.
@@ -70,15 +70,15 @@ type Filter struct {
 	Limit      int
 }
 
-// playCols are the columns of a play; counted is the condition from
-// domain.CountedPlay, selected as the column after revision.
+// playCols are the columns of a play; short is the negation of the condition
+// from domain.CountedPlay, selected as the column after revision.
 func (s *Service) playCols() string {
-	return playColsHead + domain.CountedPlay("p", s.MinListenedPercent) + playColsTail
+	return playColsHead + "NOT " + domain.CountedPlay("p", s.MinListenedPercent) + playColsTail
 }
 
 const playColsHead = `p.id, p.started_at, p.ended_at, p.listened_ms, p.duration_ms, p.completed, p.skipped, p.uncertain, p.pauses, p.seeks, p.shuffle,
 	p.repeat_mode, p.reason_start, p.end_reason, p.source, p.sources, p.platform, p.revision, `
-const playColsTail = ` AS counted,
+const playColsTail = ` AS short,
 	d.id, d.name, d.type, c.id, c.uri, c.type, c.name, ` + catalog.TrackCols
 
 const playFrom = ` FROM plays p JOIN tracks t ON t.id = p.track_id` + catalog.TrackJoin + `
@@ -93,7 +93,7 @@ func scan(sc store.Scanner) (*Play, error) {
 	var dID, dName, dType, cID, cURI, cType, cName sql.NullString
 	dest, done := catalog.TrackDest(&p.Track)
 	if err := sc.Scan(append([]any{&p.ID, &started, &ended, &p.ListenedMS, &p.DurationMS, &p.Completed, &p.Skipped, &p.Uncertain, &p.Pauses, &p.Seeks,
-		&shuffle, &p.RepeatMode, &p.ReasonStart, &p.EndReason, &p.Source, &sources, &p.Platform, &p.Revision, &p.Counted,
+		&shuffle, &p.RepeatMode, &p.ReasonStart, &p.EndReason, &p.Source, &sources, &p.Platform, &p.Revision, &p.Short,
 		&dID, &dName, &dType, &cID, &cURI, &cType, &cName}, dest...)...); err != nil {
 		return nil, err
 	}

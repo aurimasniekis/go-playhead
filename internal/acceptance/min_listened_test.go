@@ -123,13 +123,13 @@ func TestMinListenedHistory(t *testing.T) {
 		it := it.(map[string]any)
 		name := it["track"].(map[string]any)["name"].(string)
 		short := name == "Track below" || name == "Track zero"
-		if it["counted"].(bool) == short {
-			t.Errorf("%s: counted = %v", name, it["counted"])
+		if it["short"].(bool) != short {
+			t.Errorf("%s: short = %v", name, it["short"])
 		}
 	}
 	// A play that is hidden by default can still be fetched by its id and says it is short.
 	one := getMap(t, e, "/plays/ply_below")
-	if one["counted"] != false {
+	if one["short"] != true {
 		t.Fatalf("play below: %v", one)
 	}
 	// A narrower filter combines with the threshold.
@@ -344,5 +344,56 @@ func TestMinListenedMCP(t *testing.T) {
 	callTool(t, cs, "stats_summary", nil, &sum)
 	if num(sum, "started") != 4 {
 		t.Fatalf("stats_summary by default: %v", sum)
+	}
+}
+
+// What is new in a range is judged by counted plays: a short listen before the
+// range does not make a track old, a short listen in the range does not make
+// it new.
+func TestMinListenedNewInRange(t *testing.T) {
+	e := apptest.Start(t, apptest.WithConfig(func(c *config.Config) {
+		c.Locale.Timezone = "UTC"
+		c.Stats.MinListenedPercent = 35
+	}))
+	seedShare(t, e, "a", "2026-11-10T12:00:00Z", 100_000, 200_000, false, false) // counts
+	seedShare(t, e, "b", "2026-11-10T12:00:00Z", 100_000, 200_000, false, false) // counts
+	seedShare(t, e, "c", "2026-11-10T12:00:00Z", 10_000, 200_000, false, false)  // short
+	early := func(track string, listened int64) {
+		t.Helper()
+		at, _ := time.Parse(time.RFC3339, "2026-10-01T12:00:00Z")
+		ms := at.UnixMilli()
+		if _, err := e.App.DB.W.ExecContext(context.Background(), `INSERT INTO plays(id, track_id, started_at, ended_at, last_seen_at, listened_ms, duration_ms, source, sources, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, 200000, 'live', 1, ?, ?)`, "early_"+track, "trk_"+track, ms, ms+listened, ms+listened, listened, ms, ms); err != nil {
+			t.Fatal(err)
+		}
+	}
+	early("a", 10_000)  // a short listen: a is still new in November
+	early("b", 150_000) // a counted one: b is old
+	for _, q := range []string{"UPDATE tracks SET first_played_at = (SELECT min(started_at) FROM plays WHERE track_id = tracks.id)",
+		"UPDATE artists SET first_played_at = (SELECT min(p.started_at) FROM plays p JOIN track_artists ta ON ta.track_id = p.track_id WHERE ta.artist_id = artists.id)"} {
+		if _, err := e.App.DB.W.ExecContext(context.Background(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const rng = "from=2026-11-05T00:00:00Z&to=2026-11-15T00:00:00Z"
+	for _, tc := range []struct {
+		all  bool
+		want string
+	}{{false, "Track a"}, {true, "Track c"}} {
+		suffix := ""
+		if tc.all {
+			suffix = "&include_all=true"
+		}
+		s := getMap(t, e, "/stats/summary?"+rng+suffix)
+		if num(s, "new_tracks") != 1 || num(s, "new_artists") != 1 {
+			t.Errorf("all=%v: summary %v", tc.all, s)
+		}
+		d := getMap(t, e, "/stats/discovery?"+rng+suffix)
+		if got := itemNames(d, "tracks"); !reflect.DeepEqual(got, []string{tc.want}) {
+			t.Errorf("all=%v: new tracks %v, want %s", tc.all, got, tc.want)
+		}
+		if got := itemNames(d, "artists"); !reflect.DeepEqual(got, []string{"Artist " + tc.want[len("Track "):]}) {
+			t.Errorf("all=%v: new artists %v", tc.all, got)
+		}
 	}
 }

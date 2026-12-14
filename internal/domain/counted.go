@@ -15,8 +15,11 @@ import "strconv"
 //   - the play is still open (it is being played right now and not final);
 //   - the track's length was not recorded (duration_ms is 0), so there is
 //     nothing to take a share of;
-//   - the listened time is an estimate (uncertain), as for imported rows and
-//     plays the tracker only saw in part, so it is not trusted to exclude.
+//   - the listened time is an estimate (uncertain), as for plays recovered from
+//     Spotify's recently played list or only seen by the tracker in part, so it
+//     is not trusted to exclude. Imported rows are not uncertain: Spotify's own
+//     listening time is exact, so the rule applies to them once the length is
+//     known.
 //
 // Otherwise it counts when listened_ms * 100 >= percent * duration_ms, which is
 // integer arithmetic: exactly the threshold counts, one millisecond below does
