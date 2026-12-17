@@ -22,6 +22,9 @@ type Service struct {
 	Client *spotify.Client
 	// Nudge asks the tracker to look at the player again soon.
 	Nudge func()
+	// Hold stops the tracker's polls until release is called, ctx ends or
+	// max has passed (nil: no tracker to hold).
+	Hold func(ctx context.Context, max time.Duration) (release func(), err error)
 	// Log gets one player.queue line per add_to_queue call (nil: none).
 	Log *slog.Logger
 	// QueueChecks are the waits before each read of the queue that confirms
@@ -202,13 +205,7 @@ func (s *Service) Queue(ctx context.Context) (*Queue, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &Queue{Current: toItem(q.CurrentlyPlaying), Next: []Item{}}
-	for i := range q.Queue {
-		if it := toItem(&q.Queue[i]); it != nil {
-			out.Next = append(out.Next, *it)
-		}
-	}
-	return out, nil
+	return toQueue(q), nil
 }
 
 // ---------- commands ----------

@@ -399,3 +399,31 @@ func TestNextPoll(t *testing.T) {
 		t.Fatalf("long idle %s", d)
 	}
 }
+
+// clear_queue holds the tracker while it skips through the queue and puts the
+// track back where it was: the next poll sees the same track a little further
+// on, which is one play, also when the hold outlasted the gap.
+func TestSameTrackAtTheSamePositionAfterAHoldIsOnePlay(t *testing.T) {
+	for _, hold := range []time.Duration{8 * time.Second, 40 * time.Second} {
+		s := newSim(t)
+		s.play(trackA, durA, 0, 60_000)
+		// It played on 1.5 s until the first skip, then was put back there.
+		s.at(hold, playing(trackA, durA, 61_500))
+		s.play(trackA, durA, 66_500, 100_000)
+		if s.count(PlayOpened) != 1 || len(s.closed) != 0 || s.st.Play.Seeks != 0 || s.st.Play.Uncertain {
+			t.Fatalf("hold %v: opened %d, closed %d, play %+v", hold, s.count(PlayOpened), len(s.closed), s.st.Play)
+		}
+		// Up to 61.5 s, then from there to 96.5 s: what was heard, the hold not counted.
+		if got := s.st.Play.ListenedMS; got != 96_500 {
+			t.Fatalf("hold %v: listened %d", hold, got)
+		}
+	}
+	// Paused before and after: still one play, nothing listened meanwhile.
+	s := newSim(t)
+	s.play(trackA, durA, 0, 60_000)
+	s.at(time.Second, pausedAt(trackA, durA, 60_000))
+	s.at(8*time.Second, pausedAt(trackA, durA, 60_000))
+	if s.count(PlayOpened) != 1 || len(s.closed) != 0 || s.st.Play.ListenedMS > 61_000 {
+		t.Fatalf("paused: %+v", s.st.Play)
+	}
+}

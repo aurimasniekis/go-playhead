@@ -109,6 +109,12 @@ Not verified:
 - **Sign-in from a real MCP client (Claude, Cursor) has not been run.** The OAuth flow is tested end to end with a
   hand-written client, in the test suite and in a browser.
 - The installed PWA on iOS has not been tried on a device.
+- **`clear_queue` is tested against the fake only.** It rests on two readings of Spotify's behaviour that are not
+  confirmed: that an add goes after the user's queued items and before the album's or playlist's upcoming ones, and that
+  skipping keeps the album or playlist, shuffle and repeat. It checks each skip and the queue afterwards and reports
+  `queue_not_cleared` rather than success when either does not hold; a stopped clear can leave the marker (a copy of
+  the playing track) queued. The skipped items are heard for a moment each, and whether a paused device starts playing on
+  a skip depends on the device.
 - **The queue check of `add_to_queue` is tested against the fake only.** How late the real Spotify shows a queued item,
   and which drops it reports through `is_playable`, is taken from its documentation; the waits (about 2.5 s in all)
   may need tuning. Two assumptions are untested against it: that Spotify's queue lists only the next 20 items (an add

@@ -1,8 +1,12 @@
 package player
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/aurimasniekis/go-playhead/internal/spotify"
 )
@@ -34,10 +38,44 @@ func filler(n int, ids ...string) []string {
 	return append(out, ids...)
 }
 
-// confirmed runs the same steps as confirm on two reads.
+// stubAPI answers the reads of confirm: each Queue call gives the next queue.
+type stubAPI struct {
+	queues  []*spotify.Queue
+	reads   int
+	player  *spotify.Playback
+	playErr error
+	tracks  map[string]*spotify.Item
+}
+
+func (s *stubAPI) Queue(context.Context) (*spotify.Queue, error) {
+	q := s.queues[min(s.reads, len(s.queues)-1)]
+	s.reads++
+	return q, nil
+}
+
+func (s *stubAPI) Player(context.Context, spotify.Lane) (*spotify.Playback, error) {
+	return s.player, s.playErr
+}
+
+func (s *stubAPI) Track(_ context.Context, id string) (*spotify.Item, error) {
+	if t, ok := s.tracks[id]; ok {
+		return t, nil
+	}
+	return nil, errors.New("no such track")
+}
+
+func playing() *spotify.Playback { return &spotify.Playback{Device: &spotify.Device{ID: "d1"}} }
+
+// confirmed runs confirm itself on two reads.
 func confirmed(before, after *spotify.Queue, sent ...string) (items []QueuedItem, missing []int) {
-	trim := windowTrim(before, after, len(sent))
-	return match(sent, countQueue(before, nil, trim), countQueue(after, before, trim))
+	api := &stubAPI{queues: []*spotify.Queue{after}, player: playing()}
+	items = confirmWith(context.Background(), api, []time.Duration{0}, sent, before, "")
+	for i, it := range items {
+		if !it.Confirmed {
+			missing = append(missing, i)
+		}
+	}
+	return items, missing
 }
 
 func TestCountQueue(t *testing.T) {
@@ -171,5 +209,57 @@ func TestBeyondWindow(t *testing.T) {
 		if got := beyondWindow(tc.before, tc.after, tc.sent); got != tc.want {
 			t.Errorf("%s: got %v", tc.name, got)
 		}
+	}
+}
+
+// Two sent items that Spotify relinked to the same version, with one copy of it
+// in the queue: only one of them is confirmed.
+func TestRelinkFallbackCountsEachEntryOnce(t *testing.T) {
+	r2 := item("R2")
+	api := &stubAPI{queues: []*spotify.Queue{queue("R2")}, player: playing(),
+		tracks: map[string]*spotify.Item{"R1": &r2, "R3": &r2}}
+	items := confirmWith(context.Background(), api, []time.Duration{0}, []string{uri("R1"), uri("R3")}, queue(), "")
+	n := 0
+	for _, it := range items {
+		if it.Confirmed {
+			n++
+			if it.SeenAs != uri("R2") {
+				t.Fatalf("seen as %q", it.SeenAs)
+			}
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d of 2 confirmed by one queue entry: %+v", n, items)
+	}
+	// With two entries in the queue, both are.
+	api = &stubAPI{queues: []*spotify.Queue{queue("R2", "R2")}, player: playing(),
+		tracks: map[string]*spotify.Item{"R1": &r2, "R3": &r2}}
+	items = confirmWith(context.Background(), api, []time.Duration{0}, []string{uri("R1"), uri("R3")}, queue(), "")
+	if !items[0].Confirmed || !items[1].Confirmed {
+		t.Fatalf("%+v", items)
+	}
+}
+
+// A full window before and after is compared without its last items, in confirm itself.
+func TestConfirmTrimsBothReadsAlike(t *testing.T) {
+	before := queue(filler(19, "A")...)
+	after := queue(append([]string{"F0", "A"}, filler(19)[1:]...)...)
+	api := &stubAPI{queues: []*spotify.Queue{after}, player: playing()}
+	items := confirmWith(context.Background(), api, []time.Duration{0}, []string{uri("A")}, before, "")
+	if !items[0].Confirmed {
+		t.Fatalf("a real add read as not seen: %+v", items)
+	}
+}
+
+// When the device cannot be read, a hidden item is not declared fine.
+func TestExplainPlayerReadFails(t *testing.T) {
+	full := queue(filler(20)...)
+	api := &stubAPI{queues: []*spotify.Queue{full}, playErr: errors.New("boom")}
+	items := confirmWith(context.Background(), api, []time.Duration{0}, []string{uri("A")}, full, "")
+	if items[0].Confirmed || items[0].Reason != ReasonUnverified {
+		t.Fatalf("%+v", items[0])
+	}
+	if strings.Contains(items[0].Message, "nothing is wrong") {
+		t.Fatalf("claims the device is fine: %s", items[0].Message)
 	}
 }

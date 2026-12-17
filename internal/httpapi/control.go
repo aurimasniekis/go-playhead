@@ -214,6 +214,19 @@ func (h *Control) Register(a *api.API) {
 			return body(h.Svc.AddToQueue(ctx, in.Body.URIs, in.Body.DeviceID))
 		})
 
+	api.Register(a, api.Op{ID: "clear-queue", Method: http.MethodDelete, Path: "/playback/queue", Summary: "Clear the queue",
+		Description: "Removes the items you queued and reads the queue back. Spotify has no clear-queue call, so PlayHead queues the playing track once more " +
+			"as a marker (Spotify puts an add after your queued items and before the album's or playlist's), reads where it lands, skips through " +
+			"your items onto the marker, checking each skip, and moves the track back to the position it had reached. The album or playlist, shuffle " +
+			"and repeat stay, and its upcoming items stay queued. Each skipped item is heard for a moment and is not recorded as a play; a paused " +
+			"player may play during the skips and is paused again. Returns status cleared with removed (add them again with add_to_queue to restore " +
+			"them) and the queue read back; already_empty when you had queued nothing. Fails with queue_not_cleared, with details reason, removed, " +
+			"queue and marker_may_remain, when it stopped part way or could not confirm the result (for example when the queue is longer than the 20 items " +
+			"Spotify shows; marker_may_remain says a copy of the playing track PlayHead queued may still be queued, not that it is). When it stopped after some skips, removed holds the items skipped, not the one now playing, the message says what plays now and where the first track was stopped, and queue is a fresh read. It fails with no_active_device when no device is active or nothing is playing. Not verified against the real Spotify.",
+		Tags: pb, Permission: auth.PermPlaybackControl, MCP: api.MCPDestructive},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body *player.ClearResult }, error) {
+			return body(h.Svc.ClearQueue(ctx))
+		})
 	api.Register(a, api.Op{ID: "search", Method: http.MethodGet, Path: "/search", Summary: "Search Spotify",
 		Description: "Searches Spotify's catalogue for tracks, artists, albums, playlists, episodes and shows. " +
 			"Spotify returns at most 10 results per type; use offset for more.",

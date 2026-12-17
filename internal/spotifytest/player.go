@@ -29,8 +29,19 @@ type World struct {
 	// QueueLag is how many queue reads after an add still leave the added
 	// items out, as Spotify's queue shows them late.
 	QueueLag int
+	// NextLag is how many reads of the player (GET /me/player and its queue)
+	// after a skip still show the state before it, as Spotify carries out a
+	// skip after answering it.
+	NextLag int
 
 	hidden, hiddenReads int // the last hidden queue items, for so many reads
+	// The context playing: its items, and the position of the current one.
+	// The queue lists the items after it, behind the user's queue.
+	ctxURIs []string
+	ctxPos  int
+	// Skips answered but not carried out yet (NextLag), and the reads left
+	// before they are.
+	pendingNext, nextLagLeft int
 }
 
 type fakePlaylist struct {
@@ -82,6 +93,7 @@ func (f *Fake) Commands() []string {
 func (f *Fake) Advance(d time.Duration) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.settleLocked(false)
 	p := f.Playback
 	if p == nil || !p.IsPlaying || p.Item == nil || p.ProgressMS == nil {
 		return
@@ -106,12 +118,17 @@ func (f *Fake) item(uri string) *spotify.Item {
 	return Track(id, "Track "+id, 180_000)
 }
 
-// nextLocked moves to the next queued item, or the catalogue track after the
-// current one.
+// nextLocked moves to the next item the user queued, then the next item of
+// the context, or the catalogue track after the current one.
 func (f *Fake) nextLocked() {
 	p := f.Playback
 	if len(f.w.Queue) > 0 {
 		p.Item, f.w.Queue = f.w.Queue[0], f.w.Queue[1:]
+		return
+	}
+	if f.w.ctxPos+1 < len(f.w.ctxURIs) {
+		f.w.ctxPos++
+		p.Item = f.item(f.w.ctxURIs[f.w.ctxPos])
 		return
 	}
 	for i, it := range f.w.Catalog {
@@ -123,6 +140,44 @@ func (f *Fake) nextLocked() {
 	if len(f.w.Catalog) > 0 {
 		p.Item = f.w.Catalog[0]
 	}
+}
+
+// skipLocked carries out one skip: the next item starts from its beginning.
+func (f *Fake) skipLocked() {
+	p := f.Playback
+	if p == nil {
+		return
+	}
+	f.nextLocked()
+	if p.Item != nil {
+		zero := int64(0)
+		p.ProgressMS, p.IsPlaying, p.CurrentlyPlayingType = &zero, true, p.Item.Type
+	}
+}
+
+// settleLocked carries out the skips that are still pending, unless read is
+// a read of the player that NextLag still answers from before them.
+func (f *Fake) settleLocked(read bool) {
+	if f.w.pendingNext == 0 {
+		return
+	}
+	if read && f.w.nextLagLeft > 0 {
+		f.w.nextLagLeft--
+		return
+	}
+	for ; f.w.pendingNext > 0; f.w.pendingNext-- {
+		f.skipLocked()
+	}
+	f.w.nextLagLeft = 0
+}
+
+// upcomingLocked is the context's items after the current one.
+func (f *Fake) upcomingLocked() []*spotify.Item {
+	var out []*spotify.Item
+	for _, u := range f.w.ctxURIs[min(f.w.ctxPos+1, len(f.w.ctxURIs)):] {
+		out = append(out, f.item(u))
+	}
+	return out
 }
 
 func (f *Fake) activeDevice(id string) *spotify.Device {
@@ -229,6 +284,8 @@ func (f *Fake) serveWorld(w http.ResponseWriter, r *http.Request, path string) b
 		} else {
 			f.w.hidden = 0
 		}
+		// The user's queue comes first, then what is left of the context.
+		shown = append(append([]*spotify.Item{}, shown...), f.upcomingLocked()...)
 		// Spotify lists only the next 20 items.
 		for _, it := range shown[:min(len(shown), 20)] {
 			out.Queue = append(out.Queue, *it)
@@ -251,12 +308,11 @@ func (f *Fake) serveWorld(w http.ResponseWriter, r *http.Request, path string) b
 			if body.Offset != nil && body.Offset.Position != nil {
 				start = min(*body.Offset.Position, len(body.URIs)-1)
 			}
+			// The uris are the new context; the user's queue is kept, as
+			// Spotify keeps it when playback starts with new items.
 			setItem(f.item(body.URIs[start]))
 			p.Context = nil
-			f.w.Queue = nil
-			for _, u := range body.URIs[start+1:] {
-				f.w.Queue = append(f.w.Queue, f.item(u))
-			}
+			f.w.ctxURIs, f.w.ctxPos = append([]string(nil), body.URIs...), start
 		case body.ContextURI != "":
 			p.Context = &spotify.Context{URI: body.ContextURI, Type: strings.Split(body.ContextURI, ":")[1]}
 			var uris []string
@@ -265,9 +321,16 @@ func (f *Fake) serveWorld(w http.ResponseWriter, r *http.Request, path string) b
 					uris = l.URIs
 				}
 			}
+			f.w.ctxURIs, f.w.ctxPos = append([]string(nil), uris...), 0
 			switch {
 			case body.Offset != nil && body.Offset.URI != "":
 				setItem(f.item(body.Offset.URI))
+				for i, u := range uris {
+					if u == body.Offset.URI {
+						f.w.ctxPos = i
+						break
+					}
+				}
 			case len(uris) > 0:
 				setItem(f.item(uris[0]))
 			case len(f.w.Catalog) > 0:
@@ -290,9 +353,11 @@ func (f *Fake) serveWorld(w http.ResponseWriter, r *http.Request, path string) b
 		p.IsPlaying = false
 		done()
 	case call == "POST /me/player/next":
-		f.nextLocked()
-		if p.Item != nil {
-			setItem(p.Item)
+		if f.w.NextLag > 0 {
+			f.w.pendingNext++
+			f.w.nextLagLeft = f.w.NextLag
+		} else {
+			f.skipLocked()
 		}
 		done()
 	case call == "POST /me/player/previous":

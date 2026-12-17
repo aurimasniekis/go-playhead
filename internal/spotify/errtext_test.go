@@ -14,6 +14,9 @@ func TestErrTextDropsTheQuery(t *testing.T) {
 	if strings.Contains(got, "private") || strings.Contains(got, "?") || !strings.Contains(got, "/v1/search") || !strings.Contains(got, "connection refused") {
 		t.Fatalf("%q", got)
 	}
+	if !strings.HasPrefix(got, "call: Get \"https://api.example.com/v1/search\": ") {
+		t.Fatalf("the wrapping context was lost: %q", got)
+	}
 	if errText(errors.New("plain")) != "plain" {
 		t.Fatal("a plain error changed")
 	}

@@ -658,7 +658,11 @@ export interface paths {
          * @description Queues tracks or episodes after the current item, in order, then reads the queue back to confirm each one (for up to about 2.5 s). Spotify accepts an add without queueing it when the device is idle or the track cannot play in the account's market, so status queued means every item was seen in the queue. Otherwise the call fails with queue_not_confirmed, and details.items gives each item's outcome and reason (no_active_device, device_restricted, other_device, not_playable, not_seen, unverified, spotify_error, not_sent). Check get_queue before retrying such an item, so it is not queued twice. Spotify's queue shows only the next 20 items: when the queue is longer and nothing is wrong with the device or the track, the call succeeds with status accepted_unverified and the items confirmed false with reason beyond_window. They are probably queued: do NOT add an accepted_unverified item again. Fails with no_active_device when no device is active.
          */
         post: operations["add-to-queue"];
-        delete?: never;
+        /**
+         * Clear the queue
+         * @description Removes the items you queued and reads the queue back. Spotify has no clear-queue call, so PlayHead queues the playing track once more as a marker (Spotify puts an add after your queued items and before the album's or playlist's), reads where it lands, skips through your items onto the marker, checking each skip, and moves the track back to the position it had reached. The album or playlist, shuffle and repeat stay, and its upcoming items stay queued. Each skipped item is heard for a moment and is not recorded as a play; a paused player may play during the skips and is paused again. Returns status cleared with removed (add them again with add_to_queue to restore them) and the queue read back; already_empty when you had queued nothing. Fails with queue_not_cleared, with details reason, removed, queue and marker_may_remain, when it stopped part way or could not confirm the result (for example when the queue is longer than the 20 items Spotify shows; marker_may_remain says a copy of the playing track PlayHead queued may still be queued, not that it is). When it stopped after some skips, removed holds the items skipped, not the one now playing, the message says what plays now and where the first track was stopped, and queue is a fresh read. It fails with no_active_device when no device is active or nothing is playing. Not verified against the real Spotify.
+         */
+        delete: operations["clear-queue"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1385,6 +1389,21 @@ export interface components {
         };
         "Check-savedResponse": {
             items: components["schemas"]["Saved"][];
+        };
+        ClearResult: {
+            /** @description Whether playback is running after the clear. A paused player is paused again. */
+            is_playing: boolean;
+            /** @description Something to know about this clear, for example that copies of the playing track sat where your queue ends. */
+            note?: string;
+            /** @description The queue read back after the clear: the item that plays (the same one, at the position it had reached) and, as next, only the album's or playlist's upcoming items. */
+            queue: components["schemas"]["Queue"];
+            /** @description The items you had queued, in order: add them again with add_to_queue to restore them. The album's or playlist's own upcoming items are not among them. */
+            removed: components["schemas"]["Item"][];
+            /**
+             * @description cleared: the items you queued were skipped and the queue was read back without them. already_empty: there were no items you queued; the album's or playlist's upcoming items are not yours and stay. A clear that stopped or could not be confirmed is an error (queue_not_cleared).
+             * @enum {string}
+             */
+            status: "cleared" | "already_empty";
         };
         CodeInBody: {
             /** @description 6-digit authenticator code or a recovery code. */
@@ -3423,6 +3442,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QueueResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "clear-queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClearResult"];
                 };
             };
             /** @description Error */

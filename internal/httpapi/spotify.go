@@ -110,6 +110,17 @@ func spotifyError(err error) *api.Error {
 	if errors.As(err, &nq) {
 		return notQueuedError(nq)
 	}
+	var nc *player.NotClearedError
+	if errors.As(err, &nc) {
+		// Always queue_not_cleared, also when a Spotify error stopped it: the
+		// player may have been changed part way, and the details say how far.
+		removed := nc.Removed
+		if removed == nil {
+			removed = []player.Item{}
+		}
+		return api.Errorf(http.StatusConflict, "queue_not_cleared", nc.Error()).WithDetails(map[string]any{
+			"reason": nc.Reason, "removed": removed, "queue": nc.Queue, "marker_may_remain": nc.MarkerLeft})
+	}
 	switch {
 	case errors.Is(err, spotify.ErrNotConfigured):
 		return api.Errorf(http.StatusConflict, "spotify_not_connected", "Spotify is not configured on this server")

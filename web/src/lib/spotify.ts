@@ -66,6 +66,15 @@ const HINTS: Record<string, string> = {
 
 /** Shown instead of the server's text for an add that Spotify accepted but did not queue (that text is written for agents). */
 const QUEUE_NOT_CONFIRMED = 'Spotify did not add it to the queue. Check that a device is playing, then try again.'
+const QUEUE_NOT_PLAYABLE = 'Spotify did not add it to the queue: it is not playable in your country.'
+
+/** queueNotConfirmed words an unconfirmed add by the reasons the server gives per item (details.items[].reason):
+ * a track that cannot play here, or else (a device problem or an add not seen) the device hint. */
+function queueNotConfirmed(e: ApiError): string {
+  const items = (e.details as { items?: { reason?: string; confirmed?: boolean }[] } | undefined)?.items
+  const reasons = Array.isArray(items) ? items.filter((i) => !i.confirmed).map((i) => i.reason ?? '') : []
+  return reasons.includes('not_playable') ? QUEUE_NOT_PLAYABLE : QUEUE_NOT_CONFIRMED
+}
 
 /** spotifyHint is a short next step for a stable Spotify error code, or undefined. */
 export function spotifyHint(e: unknown): string | undefined {
@@ -75,7 +84,7 @@ export function spotifyHint(e: unknown): string | undefined {
 /** commandError is the message for a failed player command: the server's text plus a hint when one applies. */
 export function commandError(e: unknown): string {
   if (!(e instanceof ApiError)) return 'Something went wrong. Try again.'
-  if (e.code === 'queue_not_confirmed') return QUEUE_NOT_CONFIRMED
+  if (e.code === 'queue_not_confirmed') return queueNotConfirmed(e)
   const hint = HINTS[e.code]
   if (!hint) return e.message
   return e.message.includes(hint) ? e.message : `${e.message} ${hint}`

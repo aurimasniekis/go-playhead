@@ -386,17 +386,16 @@ func (c *Client) logCall(ctx context.Context, lane Lane, method, path string, q 
 // query of a search is what the user typed.
 func errText(err error) string {
 	var ue *url.Error
-	if !errors.As(err, &ue) {
+	if !errors.As(err, &ue) || ue.URL == "" {
 		return err.Error()
 	}
-	clean := *ue
+	clean := "(unparsable url)"
 	if u, perr := url.Parse(ue.URL); perr == nil {
 		u.RawQuery, u.User = "", nil
-		clean.URL = u.String()
-	} else {
-		clean.URL = "(unparsable url)"
+		clean = u.String()
 	}
-	return clean.Error()
+	// Replace the URL where it stands, so the context that wraps it stays.
+	return strings.ReplaceAll(err.Error(), ue.URL, clean)
 }
 
 func (c *Client) send(ctx context.Context, tok, method, path string, q url.Values, body, out any) (bool, error) {
