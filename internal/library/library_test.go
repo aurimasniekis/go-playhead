@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -146,5 +147,24 @@ func TestLibraryBaselineStore(t *testing.T) {
 	st, _ = loadState(ctx, tx)
 	if rows, _, _ := loadPlaylists(ctx, tx, "me"); st.playlistsReady || len(rows) != 0 {
 		t.Fatalf("reset: %+v %v", st, rows)
+	}
+}
+
+func TestLibraryLikedScanUnconfirmed(t *testing.T) {
+	order := []string{"a", "b", "c"}
+	known := map[string]bool{"b": true}
+	// A baseline read confirms everything it would write; a read for changes
+	// only what is not in the baseline.
+	for name, tc := range map[string]struct {
+		ready bool
+		want  []string
+	}{
+		"baseline": {false, []string{"a", "b", "c"}},
+		"changes":  {true, []string{"a", "c"}},
+	} {
+		l := likedScan{ready: tc.ready, order: order, known: known}
+		if got := l.unconfirmed(); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
 	}
 }

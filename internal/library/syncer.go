@@ -13,6 +13,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -398,6 +399,9 @@ func (s *Syncer) likedStep(ctx context.Context, c *cycle) (called, done bool, er
 			l.toConfirm = l.toConfirm[len(batch):]
 			return true, false, nil
 		}
+		// A removal confirmed before the change through PlayHead may have been
+		// undone by it: only what is still not liked stays removed.
+		l.removed = slices.DeleteFunc(l.removed, func(u string) bool { return !l.notLiked[u] })
 		l.confirming, l.confirmed, l.committing = false, true, true
 		return true, false, nil
 	}
@@ -517,7 +521,7 @@ func (s *Syncer) commitLiked(ctx context.Context, l *likedScan) bool {
 		// makes the commit confirm again).
 		l.adopted = true
 		l.gen = s.gen(keyLiked)
-		l.toConfirm, l.notLiked = l.unconfirmed(), map[string]bool{}
+		l.toConfirm, l.notLiked = append(l.unconfirmed(), l.removed...), map[string]bool{}
 		if len(l.toConfirm) > 0 {
 			l.confirming = true
 			return false
