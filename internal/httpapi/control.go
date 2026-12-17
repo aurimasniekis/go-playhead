@@ -215,12 +215,14 @@ func (h *Control) Register(a *api.API) {
 		})
 
 	api.Register(a, api.Op{ID: "clear-queue", Method: http.MethodDelete, Path: "/playback/queue", Summary: "Clear the queue",
-		Description: "Empties the queue and reads it back. Spotify has no clear-queue call, so the item that is playing is started again on its own at " +
-			"the position it had reached: it keeps playing (a gap of about a second is possible), a paused player stays paused, and playback stops " +
-			"after it, because the album or playlist it came from is dropped too (Spotify lists a context's upcoming items in the queue). " +
-			"Returns status cleared with removed, the items the queue held (add them again with add_to_queue to restore them), and the queue read back; " +
-			"already_empty when there was nothing to clear (playback is not touched). Fails with queue_not_cleared when items are still queued afterwards, " +
-			"and with no_active_device when no device is active or nothing is playing.",
+		Description: "Removes the items you queued and reads the queue back. Spotify has no clear-queue call, so PlayHead queues the playing track once more " +
+			"as a marker (Spotify puts an add after your queued items and before the album's or playlist's), reads where it lands, skips through " +
+			"your items onto the marker, checking each skip, and moves the track back to the position it had reached. The album or playlist, shuffle " +
+			"and repeat stay, and its upcoming items stay queued. Each skipped item is heard for a moment and is not recorded as a play; a paused " +
+			"player may play during the skips and is paused again. Returns status cleared with removed (add them again with add_to_queue to restore " +
+			"them) and the queue read back; already_empty when you had queued nothing. Fails with queue_not_cleared, with details reason, removed, " +
+			"queue and marker_left, when it stopped part way or could not confirm the result (for example when the queue is longer than the 20 items " +
+			"Spotify shows), and with no_active_device when no device is active or nothing is playing. Not verified against the real Spotify.",
 		Tags: pb, Permission: auth.PermPlaybackControl, MCP: api.MCPDestructive},
 		func(ctx context.Context, _ *struct{}) (*struct{ Body *player.ClearResult }, error) {
 			return body(h.Svc.ClearQueue(ctx))

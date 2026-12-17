@@ -2,89 +2,267 @@ package acceptance_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/aurimasniekis/go-playhead/internal/apptest"
 	"github.com/aurimasniekis/go-playhead/internal/auth"
+	"github.com/aurimasniekis/go-playhead/internal/spotify"
+	"github.com/aurimasniekis/go-playhead/internal/spotifytest"
 )
 
+type uriJSON struct {
+	URI string `json:"uri"`
+}
+
+type queueReadJSON struct {
+	Current *uriJSON  `json:"current"`
+	Next    []uriJSON `json:"next"`
+}
+
 type clearJSON struct {
-	Status  string `json:"status"`
-	Removed []struct {
-		URI string `json:"uri"`
-	} `json:"removed"`
-	Queue struct {
-		Current *struct {
-			URI string `json:"uri"`
-		} `json:"current"`
-		Next []struct {
-			URI string `json:"uri"`
-		} `json:"next"`
-	} `json:"queue"`
-	Playing bool `json:"is_playing"`
+	Status  string        `json:"status"`
+	Removed []uriJSON     `json:"removed"`
+	Queue   queueReadJSON `json:"queue"`
+	Playing bool          `json:"is_playing"`
+	Note    string        `json:"note"`
+}
+
+type clearErrJSON struct {
+	Error struct {
+		Message string `json:"message"`
+		Details struct {
+			Reason     string         `json:"reason"`
+			Removed    []uriJSON      `json:"removed"`
+			Queue      *queueReadJSON `json:"queue"`
+			MarkerLeft bool           `json:"marker_left"`
+		} `json:"details"`
+	} `json:"error"`
 }
 
 func clearQueueCall(e *apptest.Env) *apptest.Response {
 	return e.Admin.Do(http.MethodDelete, "/playback/queue", nil)
 }
 
+func mustClear(t *testing.T, e *apptest.Env) clearJSON {
+	t.Helper()
+	r := clearQueueCall(e)
+	if r.Status != http.StatusOK {
+		t.Fatalf("%d %s", r.Status, r.Body)
+	}
+	var out clearJSON
+	if err := json.Unmarshal(r.Body, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func notCleared(t *testing.T, r *apptest.Response, reason string) clearErrJSON {
+	t.Helper()
+	if r.Status != http.StatusConflict || r.Code != "queue_not_cleared" {
+		t.Fatalf("want 409 queue_not_cleared, got %d %s", r.Status, r.Body)
+	}
+	var out clearErrJSON
+	if err := json.Unmarshal(r.Body, &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Error.Details.Reason != reason {
+		t.Fatalf("want reason %s: %s", reason, r.Body)
+	}
+	return out
+}
+
+func uriList(in []uriJSON) string {
+	var s []string
+	for _, u := range in {
+		s = append(s, strings.TrimPrefix(u.URI, "spotify:track:"))
+	}
+	return strings.Join(s, ",")
+}
+
+// playlistEnv plays A from a playlist A, P1, P2, P3 and seeks to 61 s.
+func playlistEnv(t *testing.T) (*apptest.Env, *spotifytest.Fake) {
+	t.Helper()
+	e, fake := controlEnv(t)
+	e.App.Svc.Player.QueueChecks = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond}
+	fake.AddPlaylist("mix", "Mix", "", "spotify:track:A", "spotify:track:P1", "spotify:track:P2", "spotify:track:P3")
+	e.Admin.MustDo(http.MethodPost, "/playback/play", map[string]any{"context_uri": "spotify:playlist:mix"}, http.StatusNoContent, nil)
+	e.Admin.MustDo(http.MethodPost, "/playback/seek", map[string]any{"position_ms": 61_000}, http.StatusNoContent, nil)
+	return e, fake
+}
+
+// progress is where the fake's player is.
+func progress(t *testing.T, fake *spotifytest.Fake) (uri string, ms int64, playing bool) {
+	t.Helper()
+	fake.Lock()
+	defer fake.Unlock()
+	p := fake.Playback
+	if p == nil || p.Item == nil || p.ProgressMS == nil {
+		t.Fatalf("no playback: %+v", p)
+	}
+	return p.Item.URI, *p.ProgressMS, p.IsPlaying
+}
+
+// sentSince returns the commands sent after the first n.
+func sentSince(fake *spotifytest.Fake, n int) []string { return fake.Commands()[n:] }
+
 func TestClearQueue(t *testing.T) {
-	t.Run("a queue with items is cleared and the track keeps playing", func(t *testing.T) {
+	t.Run("the queued items are skipped and the track goes on where it was", func(t *testing.T) {
 		e, fake := queueEnv(t)
 		e.Admin.MustDo(http.MethodPost, "/playback/seek", map[string]any{"position_ms": 61_000}, http.StatusNoContent, nil)
 		addToQueue(t, e, "spotify:track:B", "spotify:track:C")
-		var out clearJSON
-		e.Admin.MustDo(http.MethodDelete, "/playback/queue", nil, http.StatusOK, &out)
-		if out.Status != "cleared" || len(out.Removed) != 2 || out.Removed[0].URI != "spotify:track:B" || out.Removed[1].URI != "spotify:track:C" {
+		out := mustClear(t, e)
+		if out.Status != "cleared" || uriList(out.Removed) != "B,C" || out.Note != "" {
 			t.Fatalf("result %+v", out)
 		}
 		if out.Queue.Current == nil || out.Queue.Current.URI != "spotify:track:A" || len(out.Queue.Next) != 0 || !out.Playing {
 			t.Fatalf("queue %+v", out)
 		}
-		// get_queue agrees, and the position was kept (a little later, never earlier).
-		var q struct {
-			Next []any `json:"next"`
-		}
+		var q queueReadJSON
 		e.Admin.MustDo(http.MethodGet, "/playback/queue", nil, http.StatusOK, &q)
 		if len(q.Next) != 0 {
 			t.Fatalf("get_queue %+v", q)
 		}
-		fake.Lock()
-		defer fake.Unlock()
-		if p := fake.Playback; p == nil || !p.IsPlaying || p.Item.URI != "spotify:track:A" || p.ProgressMS == nil || *p.ProgressMS < 61_000 || *p.ProgressMS > 70_000 {
-			t.Fatalf("playback %+v", p)
+		// The position was kept: a little later (the time it played until the first skip), never earlier.
+		if uri, ms, playing := progress(t, fake); uri != "spotify:track:A" || !playing || ms < 61_000 || ms > 66_000 {
+			t.Fatalf("playback %s %d %v", uri, ms, playing)
 		}
-		if len(fake.World().Queue) != 0 {
-			t.Fatal("fake queue not empty")
+		if n := fake.Calls("POST /me/player/next"); n != 3 {
+			t.Fatalf("skipped %d times, want 3 (two items and the marker)", n)
 		}
 	})
 
 	t.Run("an empty queue leaves playback alone", func(t *testing.T) {
 		e, fake := queueEnv(t)
-		var out clearJSON
-		e.Admin.MustDo(http.MethodDelete, "/playback/queue", nil, http.StatusOK, &out)
+		n := len(fake.Commands())
+		out := mustClear(t, e)
 		if out.Status != "already_empty" || len(out.Removed) != 0 || len(out.Queue.Next) != 0 || !out.Playing {
 			t.Fatalf("result %+v", out)
 		}
-		if n := fake.Calls("PUT /me/player/play"); n != 1 { // the one that started track A
-			t.Fatalf("play called %d times", n)
+		if got := sentSince(fake, n); len(got) != 0 {
+			t.Fatalf("commands sent: %v", got)
 		}
 	})
 
-	t.Run("a paused player stays paused", func(t *testing.T) {
-		e, fake := queueEnv(t)
-		addToQueue(t, e, "spotify:track:B")
-		e.Admin.MustDo(http.MethodPost, "/playback/pause", map[string]any{}, http.StatusNoContent, nil)
-		var out clearJSON
-		e.Admin.MustDo(http.MethodDelete, "/playback/queue", nil, http.StatusOK, &out)
-		if out.Status != "cleared" || out.Playing {
+	t.Run("a playlist keeps playing and its upcoming items stay", func(t *testing.T) {
+		e, fake := playlistEnv(t)
+		e.Admin.MustDo(http.MethodPost, "/playback/options", map[string]any{"shuffle": true, "repeat": "context"}, http.StatusNoContent, nil)
+		addToQueue(t, e, "spotify:track:B", "spotify:track:C")
+		var q queueReadJSON
+		e.Admin.MustDo(http.MethodGet, "/playback/queue", nil, http.StatusOK, &q)
+		if uriList(q.Next) != "B,C,P1,P2,P3" {
+			t.Fatalf("the fake should list the playlist after the queue: %+v", q)
+		}
+		out := mustClear(t, e)
+		if out.Status != "cleared" || uriList(out.Removed) != "B,C" || uriList(out.Queue.Next) != "P1,P2,P3" {
 			t.Fatalf("result %+v", out)
 		}
 		fake.Lock()
-		defer fake.Unlock()
-		if fake.Playback.IsPlaying {
-			t.Fatal("playing again")
+		p := fake.Playback
+		ctxURI, shuffle, repeat := "", p.ShuffleState, p.RepeatState
+		if p.Context != nil {
+			ctxURI = p.Context.URI
+		}
+		fake.Unlock()
+		if ctxURI != "spotify:playlist:mix" || !shuffle || repeat != "context" {
+			t.Fatalf("context %q shuffle %v repeat %q", ctxURI, shuffle, repeat)
+		}
+		if uri, ms, _ := progress(t, fake); uri != "spotify:track:A" || ms < 61_000 || ms > 66_000 {
+			t.Fatalf("playback %s %d", uri, ms)
+		}
+		// The playlist goes on after A.
+		e.Admin.MustDo(http.MethodPost, "/playback/skip", map[string]any{}, http.StatusNoContent, nil)
+		if uri, _, _ := progress(t, fake); uri != "spotify:track:P1" {
+			t.Fatalf("after A: %s", uri)
+		}
+	})
+
+	t.Run("only the playlist's items: nothing is removed and the marker is used up", func(t *testing.T) {
+		e, fake := playlistEnv(t)
+		out := mustClear(t, e)
+		if out.Status != "already_empty" || len(out.Removed) != 0 || uriList(out.Queue.Next) != "P1,P2,P3" {
+			t.Fatalf("result %+v", out)
+		}
+		if uri, ms, _ := progress(t, fake); uri != "spotify:track:A" || ms < 61_000 {
+			t.Fatalf("playback %s %d", uri, ms)
+		}
+		if n := fake.Calls("POST /me/player/next"); n != 1 {
+			t.Fatalf("skipped %d times", n)
+		}
+	})
+
+	t.Run("a queue longer than Spotify shows is refused before any skip", func(t *testing.T) {
+		e, fake := playlistEnv(t)
+		fake.Lock()
+		for i := range 20 {
+			fake.World().Queue = append(fake.World().Queue, spotifytest.Track(fmt.Sprintf("Q%02d", i), "Queued", 180_000))
+		}
+		fake.Unlock()
+		out := notCleared(t, clearQueueCall(e), "not_visible")
+		if !out.Error.Details.MarkerLeft || len(out.Error.Details.Removed) != 0 || !strings.Contains(out.Error.Message, "20 items") {
+			t.Fatalf("%+v", out)
+		}
+		if n := fake.Calls("POST /me/player/next"); n != 0 {
+			t.Fatalf("skipped %d times", n)
+		}
+	})
+
+	t.Run("a queue of exactly 19 is cleared", func(t *testing.T) {
+		e, fake := playlistEnv(t)
+		fake.Lock()
+		for i := range 19 {
+			fake.World().Queue = append(fake.World().Queue, spotifytest.Track(fmt.Sprintf("Q%02d", i), "Queued", 180_000))
+		}
+		fake.Unlock()
+		out := mustClear(t, e)
+		if out.Status != "cleared" || len(out.Removed) != 19 || uriList(out.Queue.Next) != "P1,P2,P3" {
+			t.Fatalf("result %+v", out)
+		}
+	})
+
+	t.Run("a copy of the playing track already queued is removed like any item", func(t *testing.T) {
+		e, _ := playlistEnv(t)
+		addToQueue(t, e, "spotify:track:A", "spotify:track:B")
+		out := mustClear(t, e)
+		if out.Status != "cleared" || uriList(out.Removed) != "A,B" || uriList(out.Queue.Next) != "P1,P2,P3" || out.Note != "" {
+			t.Fatalf("result %+v", out)
+		}
+	})
+
+	t.Run("copies of the playing track where the queue ends are counted as queued, with a note", func(t *testing.T) {
+		e, _ := playlistEnv(t)
+		addToQueue(t, e, "spotify:track:B", "spotify:track:A")
+		out := mustClear(t, e)
+		if out.Status != "cleared" || uriList(out.Removed) != "B,A" || uriList(out.Queue.Next) != "P1,P2,P3" || out.Note == "" {
+			t.Fatalf("result %+v", out)
+		}
+	})
+
+	t.Run("a paused player is paused again at the same position", func(t *testing.T) {
+		e, fake := playlistEnv(t)
+		addToQueue(t, e, "spotify:track:B")
+		e.Admin.MustDo(http.MethodPost, "/playback/pause", map[string]any{}, http.StatusNoContent, nil)
+		out := mustClear(t, e)
+		if out.Status != "cleared" || out.Playing || uriList(out.Removed) != "B" {
+			t.Fatalf("result %+v", out)
+		}
+		if uri, ms, playing := progress(t, fake); uri != "spotify:track:A" || playing || ms != 61_000 {
+			t.Fatalf("playback %s %d playing=%v", uri, ms, playing)
+		}
+	})
+
+	t.Run("skips that show late are waited for", func(t *testing.T) {
+		e, fake := playlistEnv(t)
+		addToQueue(t, e, "spotify:track:B", "spotify:track:C")
+		fake.Lock()
+		fake.World().NextLag = 1
+		fake.Unlock()
+		out := mustClear(t, e)
+		if out.Status != "cleared" || uriList(out.Removed) != "B,C" || uriList(out.Queue.Next) != "P1,P2,P3" {
+			t.Fatalf("result %+v", out)
 		}
 	})
 
@@ -104,65 +282,150 @@ func TestClearQueue(t *testing.T) {
 		fake.Lock()
 		fake.Playback.Item = nil
 		fake.Unlock()
+		n := len(fake.Commands())
 		r := clearQueueCall(e)
-		if r.Status != http.StatusConflict {
+		if r.Status != http.StatusConflict || r.Code != "no_active_device" {
 			t.Fatalf("%d %s", r.Status, r.Body)
 		}
-		if n := fake.Calls("PUT /me/player/play"); n != 1 {
-			t.Fatalf("play called again: %d", n)
+		if got := sentSince(fake, n); len(got) != 0 {
+			t.Fatalf("commands sent: %v", got)
 		}
 	})
 
-	t.Run("a client that keeps its queue is reported, not claimed cleared", func(t *testing.T) {
-		e, fake := queueEnv(t)
-		fake.Lock()
-		fake.World().KeepQueueOnPlay = true
-		fake.Unlock()
-		addToQueue(t, e, "spotify:track:B")
-		r := clearQueueCall(e)
-		if r.Status != http.StatusConflict || r.Code != "queue_not_cleared" {
-			t.Fatalf("%d %s", r.Status, r.Body)
-		}
-		var out struct {
-			Error struct {
-				Details struct {
-					Remaining []struct {
-						URI string `json:"uri"`
-					} `json:"remaining"`
-				} `json:"details"`
-			} `json:"error"`
-		}
-		if err := json.Unmarshal(r.Body, &out); err != nil || len(out.Error.Details.Remaining) != 1 || out.Error.Details.Remaining[0].URI != "spotify:track:B" {
-			t.Fatalf("%v %s", err, r.Body)
-		}
-	})
+	for _, c := range []struct {
+		name string
+		set  func(p *spotify.Playback)
+	}{
+		{"a local file", func(p *spotify.Playback) { p.Item.IsLocal = true }},
+		{"an ad", func(p *spotify.Playback) { p.CurrentlyPlayingType = "ad" }},
+	} {
+		t.Run(c.name+" cannot be the marker", func(t *testing.T) {
+			e, fake := queueEnv(t)
+			addToQueue(t, e, "spotify:track:B")
+			fake.Lock()
+			it := *fake.Playback.Item
+			fake.Playback.Item = &it
+			c.set(fake.Playback)
+			fake.Unlock()
+			n := len(fake.Commands())
+			r := clearQueueCall(e)
+			if r.Status != http.StatusConflict || r.Code == "queue_not_cleared" || !strings.Contains(string(r.Body), "local file or an ad") {
+				t.Fatalf("%d %s", r.Status, r.Body)
+			}
+			if got := sentSince(fake, n); len(got) != 0 {
+				t.Fatalf("commands sent: %v", got)
+			}
+		})
+	}
 
-	t.Run("a device that does not accept commands", func(t *testing.T) {
+	t.Run("a device that does not accept commands is refused before anything is sent", func(t *testing.T) {
 		e, fake := queueEnv(t)
 		addToQueue(t, e, "spotify:track:B")
 		fake.Lock()
-		fake.Playback.Device.IsRestricted = true
+		dev := *fake.Playback.Device
+		dev.IsRestricted = true
+		fake.Playback.Device = &dev
 		fake.Unlock()
+		n := len(fake.Commands())
 		if r := clearQueueCall(e); r.Status != http.StatusConflict || r.Code != "device_restricted" {
 			t.Fatalf("%d %s", r.Status, r.Body)
+		}
+		if got := sentSince(fake, n); len(got) != 0 {
+			t.Fatalf("commands sent: %v", got)
+		}
+	})
+
+	t.Run("a skip that lands on something else stops the skipping", func(t *testing.T) {
+		e, fake := playlistEnv(t)
+		addToQueue(t, e, "spotify:track:B", "spotify:track:C")
+		fake.After("POST /me/player/next", func() {
+			fake.Lock()
+			fake.Playback.Item = spotifytest.Track("X", "Someone else's pick", 150_000)
+			fake.Unlock()
+		})
+		out := notCleared(t, clearQueueCall(e), "unexpected_item")
+		if !out.Error.Details.MarkerLeft || len(out.Error.Details.Removed) != 0 || !strings.Contains(out.Error.Message, "spotify:track:X") {
+			t.Fatalf("%+v", out)
+		}
+		if n := fake.Calls("POST /me/player/next"); n != 1 {
+			t.Fatalf("skipped %d times", n)
+		}
+	})
+
+	t.Run("a failed read afterwards is not reported as success", func(t *testing.T) {
+		e, fake := playlistEnv(t)
+		addToQueue(t, e, "spotify:track:B")
+		fake.After("PUT /me/player/seek", func() {
+			for range 3 {
+				fake.FailNext("GET /me/player/queue", spotifytest.Failure{Status: http.StatusServiceUnavailable, Message: "down"})
+			}
+		})
+		out := notCleared(t, clearQueueCall(e), "read_failed")
+		if uriList(out.Error.Details.Removed) != "B" || out.Error.Details.MarkerLeft || !strings.Contains(out.Error.Message, "not confirmed") {
+			t.Fatalf("%+v", out)
+		}
+	})
+
+	t.Run("a skip Spotify refuses stops with what was done", func(t *testing.T) {
+		e, fake := playlistEnv(t)
+		addToQueue(t, e, "spotify:track:B", "spotify:track:C")
+		fake.After("POST /me/player/next", func() {
+			fake.After("POST /me/player/next", nil)
+			fake.FailNext("POST /me/player/next", spotifytest.Failure{Status: http.StatusTooManyRequests, RetryAfter: 1, Message: "slow down"})
+		})
+		out := notCleared(t, clearQueueCall(e), "skip_failed")
+		if uriList(out.Error.Details.Removed) != "B" || !out.Error.Details.MarkerLeft {
+			t.Fatalf("%+v", out)
+		}
+	})
+
+	t.Run("the tracker records no play for the skipped items", func(t *testing.T) {
+		e, fake := playlistEnv(t)
+		addToQueue(t, e, "spotify:track:B", "spotify:track:C")
+		var now nowJSON
+		e.Admin.MustDo(http.MethodPost, "/playback/poll", nil, http.StatusOK, &now)
+		if now.Play == nil || now.Track == nil || now.Track.Name != "Song A" {
+			t.Fatalf("before %+v", now)
+		}
+		playID := now.Play.ID
+		// A poll between the skips sees nothing new: the tracker is held.
+		polls := 0
+		fake.After("POST /me/player/next", func() {
+			polls++
+			var mid nowJSON
+			e.Admin.MustDo(http.MethodPost, "/playback/poll", nil, http.StatusOK, &mid)
+			if mid.Track == nil || mid.Track.Name != "Song A" {
+				t.Errorf("a poll during the clear saw %+v", mid.Track)
+			}
+		})
+		mustClear(t, e)
+		fake.After("POST /me/player/next", nil)
+		if polls != 3 {
+			t.Fatalf("%d polls", polls)
+		}
+		e.Clock.Advance(time.Second)
+		e.Admin.MustDo(http.MethodPost, "/playback/poll", nil, http.StatusOK, &now)
+		if now.Play == nil || now.Play.ID != playID || now.Track.Name != "Song A" {
+			t.Fatalf("after %+v (play %s)", now, playID)
+		}
+		if e.App.Svc.Tracker.Poller.Held() {
+			t.Fatal("still held")
 		}
 	})
 }
 
 func TestClearQueueOverMCP(t *testing.T) {
-	e, _ := queueEnv(t)
+	e, _ := playlistEnv(t)
 	addToQueue(t, e, "spotify:track:B")
 	cs := mcpSession(t, e, e.CreateToken("agent", false, auth.PermPlaybackRead, auth.PermPlaybackControl))
 	var out clearJSON
 	callTool(t, cs, "clear_queue", map[string]any{}, &out)
-	if out.Status != "cleared" || len(out.Removed) != 1 || len(out.Queue.Next) != 0 {
+	if out.Status != "cleared" || uriList(out.Removed) != "B" || uriList(out.Queue.Next) != "P1,P2,P3" {
 		t.Fatalf("%+v", out)
 	}
-	var q struct {
-		Next []any `json:"next"`
-	}
+	var q queueReadJSON
 	callTool(t, cs, "get_queue", map[string]any{}, &q)
-	if len(q.Next) != 0 {
+	if uriList(q.Next) != "P1,P2,P3" {
 		t.Fatalf("get_queue %+v", q)
 	}
 }

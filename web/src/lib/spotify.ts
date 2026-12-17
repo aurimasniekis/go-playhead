@@ -67,16 +67,13 @@ const HINTS: Record<string, string> = {
 /** Shown instead of the server's text for an add that Spotify accepted but did not queue (that text is written for agents). */
 const QUEUE_NOT_CONFIRMED = 'Spotify did not add it to the queue. Check that a device is playing, then try again.'
 const QUEUE_NOT_PLAYABLE = 'Spotify did not add it to the queue: it is not playable in your country.'
-const QUEUE_DEVICE = 'Spotify did not add it to the queue. Check that a device is playing, then try again.'
-const DEVICE_REASONS = ['no_active_device', 'device_restricted', 'other_device']
 
-/** queueNotConfirmed words an unconfirmed add by the reasons the server gives per item (details.items[].reason). */
+/** queueNotConfirmed words an unconfirmed add by the reasons the server gives per item (details.items[].reason):
+ * a track that cannot play here, or else (a device problem or an add not seen) the device hint. */
 function queueNotConfirmed(e: ApiError): string {
   const items = (e.details as { items?: { reason?: string; confirmed?: boolean }[] } | undefined)?.items
   const reasons = Array.isArray(items) ? items.filter((i) => !i.confirmed).map((i) => i.reason ?? '') : []
-  if (reasons.includes('not_playable')) return QUEUE_NOT_PLAYABLE
-  if (reasons.some((r) => DEVICE_REASONS.includes(r))) return QUEUE_DEVICE
-  return QUEUE_NOT_CONFIRMED
+  return reasons.includes('not_playable') ? QUEUE_NOT_PLAYABLE : QUEUE_NOT_CONFIRMED
 }
 
 /** spotifyHint is a short next step for a stable Spotify error code, or undefined. */

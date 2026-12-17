@@ -44,6 +44,7 @@ type Poller struct {
 	loaded  bool
 	fails   int
 	problem string // why the poller is not polling ("" when it is)
+	holds   int    // Hold calls not released yet: Tick does not poll
 	nudge   chan struct{}
 	once    sync.Once
 }
@@ -60,6 +61,54 @@ func (p *Poller) Nudge() {
 	case p.nudge <- struct{}{}:
 	default:
 	}
+}
+
+// Hold stops polling until release is called, ctx ends or max has passed,
+// whichever comes first; then a poll is nudged. A command that goes through
+// states nobody listens to (clear_queue skips through the queue) holds the
+// poller, so they are not recorded as plays.
+//
+// Hold waits for a poll in progress to finish, so none starts or ends during
+// the hold. It fails only when ctx ends first. release may be called more
+// than once.
+func (p *Poller) Hold(ctx context.Context, maxHold time.Duration) (release func(), err error) {
+	p.init()
+	held := make(chan struct{})
+	go func() {
+		p.mu.Lock() // a Tick in progress holds mu until it is done
+		p.holds++
+		p.mu.Unlock()
+		close(held)
+	}()
+	var once sync.Once
+	end := func() {
+		once.Do(func() {
+			p.mu.Lock()
+			p.holds--
+			p.mu.Unlock()
+			p.Nudge()
+		})
+	}
+	select {
+	case <-held:
+	case <-ctx.Done():
+		go func() { <-held; end() }()
+		return func() {}, ctx.Err()
+	}
+	timer := time.AfterFunc(maxHold, end)
+	stop := context.AfterFunc(ctx, end)
+	return func() {
+		timer.Stop()
+		stop()
+		end()
+	}, nil
+}
+
+// Held tells whether polling is held.
+func (p *Poller) Held() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.holds > 0
 }
 
 // Problem says why the poller is parked ("" when it polls).
@@ -138,6 +187,9 @@ func (p *Poller) park(ctx context.Context, now time.Time, problem string) time.D
 func (p *Poller) Tick(ctx context.Context) time.Duration {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.holds > 0 {
+		return time.Second // released with a nudge
+	}
 	now := p.Clock.Now()
 	if !p.loaded {
 		st, err := p.Store.Load(ctx)

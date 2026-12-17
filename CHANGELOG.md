@@ -8,13 +8,18 @@ generated from Conventional Commits by the release workflow.
 
 ### Added
 
-- `clear_queue` (MCP, and `DELETE /api/v1/playback/queue`) empties Spotify's queue and reads it back. Spotify has no
-  clear-queue call and skipping through the queue would play every item, so PlayHead starts the item that is playing
-  again on its own, at the position it had reached. The track keeps playing (a gap of about a second is possible), a
-  paused player stays paused, and playback stops after it because the album or playlist it came from is dropped too
-  (Spotify lists a context's upcoming items in the queue). It returns `removed` (the items the queue held, to add
-  again with `add_to_queue`) and the queue read back. `already_empty` leaves playback alone. When items are still
-  queued afterwards the call fails with `queue_not_cleared`. `cmd/fakespotify` gained `--keep-queue-on-play`.
+- `clear_queue` (MCP, and `DELETE /api/v1/playback/queue`) removes the items you queued and reads the queue back.
+  Spotify has no clear-queue call, so PlayHead queues the playing track once more as a marker (Spotify puts an add
+  after the user's queued items and before the album's or playlist's), reads where it lands to count the queued items,
+  skips through them onto the marker, checking each skip against the queue it read, and moves the track back to the
+  position it had reached. The album or playlist, its upcoming items, shuffle and repeat stay as they were. Each skipped
+  item is heard for a moment; the tracker is held meanwhile (for at most about a minute), so none is recorded as a play.
+  A paused player is paused again. It returns `removed` (to add again with `add_to_queue`) and the queue read back,
+  `already_empty` when nothing was queued, and fails with `queue_not_cleared` (details `reason`, `removed`,
+  `queue`, `marker_left`) when it stopped part way or could not confirm the result, for example behind a queue longer
+  than the 20 items Spotify shows. Not verified against the real Spotify.
+- The fake Spotify (`cmd/fakespotify`, tests) keeps the user's queue when playback starts, lists a context's upcoming
+  items after it in the queue, and can show skips late (`--next-lag`).
 
 ### Fixed
 

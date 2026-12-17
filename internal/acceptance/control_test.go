@@ -76,7 +76,7 @@ func TestControlPlaybackOverHTTP(t *testing.T) {
 	c.MustDo(http.MethodPost, "/playback/skip", map[string]any{}, http.StatusNoContent, nil)
 	e.Clock.Advance(time.Second)
 	c.MustDo(http.MethodPost, "/playback/poll", nil, http.StatusOK, &now)
-	if now.Track.Name != "Song B" {
+	if now.Track.Name != "Other C" { // what the user queued plays before the rest of the uris
 		t.Fatalf("after skip %+v", now.Track)
 	}
 	c.MustDo(http.MethodPost, "/playback/transfer", map[string]any{"device_id": "device-2", "play": true}, http.StatusNoContent, nil)

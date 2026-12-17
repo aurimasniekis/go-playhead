@@ -52,6 +52,7 @@ type Fake struct {
 	failures map[string][]Failure // "METHOD /path" -> queued failures
 	calls    map[string]int
 	extra    map[string]http.HandlerFunc
+	after    map[string]func()
 	w        World
 }
 
@@ -59,7 +60,7 @@ type Fake struct {
 func New() *Fake {
 	return &Fake{User: spotify.User{ID: "fakeuser", DisplayName: "Fake Listener", URI: "spotify:user:fakeuser"},
 		Scope: strings.Join(spotify.Scopes, " "), codes: map[string]bool{}, access: map[string]bool{},
-		failures: map[string][]Failure{}, calls: map[string]int{}, extra: map[string]http.HandlerFunc{}}
+		failures: map[string][]Failure{}, calls: map[string]int{}, extra: map[string]http.HandlerFunc{}, after: map[string]func(){}}
 }
 
 // Start serves the fake on a test server. The accounts service is at the
@@ -126,6 +127,19 @@ func (f *Fake) Handle(call string, h http.HandlerFunc) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.extra[call] = h
+}
+
+// After runs fn after each answer to "METHOD /path" (path without /v1), with
+// the fake unlocked and before the caller gets the answer: a test can act in
+// the middle of a sequence of calls. nil removes it.
+func (f *Fake) After(call string, fn func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if fn == nil {
+		delete(f.after, call)
+		return
+	}
+	f.after[call] = fn
 }
 
 func (f *Fake) next(prefix string) string {
@@ -232,7 +246,11 @@ func (f *Fake) token(w http.ResponseWriter, r *http.Request) {
 func (f *Fake) api(w http.ResponseWriter, r *http.Request, path string) {
 	call := r.Method + " " + path
 	f.mu.Lock()
+	if fn := f.after[call]; fn != nil {
+		defer fn() // deferred first, so it runs after the unlock
+	}
 	f.calls[call]++
+	f.settleLocked(call == "GET /me/player" || call == "GET /me/player/queue")
 	if !f.access[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")] {
 		f.mu.Unlock()
 		apiError(w, Failure{Status: http.StatusUnauthorized, Message: "The access token expired"})

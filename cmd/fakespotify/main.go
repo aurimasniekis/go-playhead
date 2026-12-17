@@ -34,7 +34,7 @@ func main() {
 	dropQueue := flag.Bool("drop-queue", false, "accept queue adds without queueing anything, as Spotify does for an idle or sleeping device")
 	remixes := flag.Bool("market-remixes", false, "add a remix that cannot play in the account's market and one Spotify relinks to another version")
 	queueLag := flag.Int("queue-lag", 0, "show queued items only after this many reads of the queue, as Spotify shows them late")
-	keepQueue := flag.Bool("keep-queue-on-play", false, "keep the queue when playback is restarted with a track, as a client does that keeps the user's queue (clear_queue then fails)")
+	nextLag := flag.Int("next-lag", 0, "show a skip only after this many reads of the player, as Spotify carries out a skip after answering it")
 	flag.Parse()
 
 	f := spotifytest.New()
@@ -59,7 +59,7 @@ func main() {
 	f.World().Free = *free
 	f.World().DropQueueAdds = *dropQueue
 	f.World().QueueLag = *queueLag
-	f.World().KeepQueueOnPlay = *keepQueue
+	f.World().NextLag = *nextLag
 	for _, i := range []int{1, 3, 5, 7} { // a few liked songs, newest first
 		f.World().Saved = append(f.World().Saved, tracks[i].URI)
 	}

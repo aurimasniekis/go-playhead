@@ -374,18 +374,21 @@ components:
       additionalProperties: false
       properties:
         is_playing:
-          description: Whether playback is running after the clear. A paused player stays paused.
+          description: Whether playback is running after the clear. A paused player is paused again.
           type: boolean
+        note:
+          description: Something to know about this clear, for example that copies of the playing track sat where your queue ends.
+          type: string
         queue:
           $ref: "#/components/schemas/Queue"
-          description: "The queue read back after the clear: what plays now, and no next items."
+          description: "The queue read back after the clear: the item that plays (the same one, at the position it had reached) and, as next, only the album's or playlist's upcoming items."
         removed:
-          description: The items the queue held before, in order (Spotify shows at most 20). Add them again with add_to_queue to restore them.
+          description: "The items you had queued, in order: add them again with add_to_queue to restore them. The album's or playlist's own upcoming items are not among them."
           items:
             $ref: "#/components/schemas/Item"
           type: array
         status:
-          description: "cleared: the queue was read back and is empty. already_empty: there was nothing to clear and playback was not touched. A queue that is still not empty is an error (queue_not_cleared)."
+          description: "cleared: the items you queued were skipped and the queue was read back without them. already_empty: there were no items you queued; the album's or playlist's upcoming items are not yours and stay. A clear that stopped or could not be confirmed is an error (queue_not_cleared)."
           enum:
             - cleared
             - already_empty
@@ -3277,7 +3280,7 @@ paths:
       x-permission: playback.read
   /playback/queue:
     delete:
-      description: "Empties the queue and reads it back. Spotify has no clear-queue call, so the item that is playing is started again on its own at the position it had reached: it keeps playing (a gap of about a second is possible), a paused player stays paused, and playback stops after it, because the album or playlist it came from is dropped too (Spotify lists a context's upcoming items in the queue). Returns status cleared with removed, the items the queue held (add them again with add_to_queue to restore them), and the queue read back; already_empty when there was nothing to clear (playback is not touched). Fails with queue_not_cleared when items are still queued afterwards, and with no_active_device when no device is active or nothing is playing."
+      description: Removes the items you queued and reads the queue back. Spotify has no clear-queue call, so PlayHead queues the playing track once more as a marker (Spotify puts an add after your queued items and before the album's or playlist's), reads where it lands, skips through your items onto the marker, checking each skip, and moves the track back to the position it had reached. The album or playlist, shuffle and repeat stay, and its upcoming items stay queued. Each skipped item is heard for a moment and is not recorded as a play; a paused player may play during the skips and is paused again. Returns status cleared with removed (add them again with add_to_queue to restore them) and the queue read back; already_empty when you had queued nothing. Fails with queue_not_cleared, with details reason, removed, queue and marker_left, when it stopped part way or could not confirm the result (for example when the queue is longer than the 20 items Spotify shows), and with no_active_device when no device is active or nothing is playing. Not verified against the real Spotify.
       operationId: clear-queue
       responses:
         "200":
