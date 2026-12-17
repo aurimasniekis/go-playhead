@@ -344,6 +344,15 @@ type likedScan struct {
 	verifying  bool
 	candidates []string
 	removed    []string
+	// A read carried on over a change through PlayHead may hold tracks that
+	// were liked and unliked in the window (its "known" set is older than
+	// the baseline). Before such a read is committed, the tracks it would
+	// add to the baseline are confirmed with "contains".
+	committing bool            // only the commit is left
+	confirming bool            // confirming the tracks in toConfirm
+	confirmed  bool            // the confirmation is done
+	toConfirm  []string        // tracks to confirm
+	notLiked   map[string]bool // confirmed not liked: not written
 }
 
 func (s *Syncer) restartLiked(ctx context.Context, l *likedScan) error {
@@ -370,6 +379,30 @@ func (s *Syncer) likedStep(ctx context.Context, c *cycle) (called, done bool, er
 		if err := s.restartLiked(ctx, l); err != nil {
 			return false, false, err
 		}
+	}
+	if l.confirming {
+		if len(l.toConfirm) > 0 {
+			batch := l.toConfirm[:min(containsBatch, len(l.toConfirm))]
+			flags, err := s.Client.LibraryContains(ctx, spotify.LaneBackground, batch)
+			if err != nil {
+				return true, false, err
+			}
+			if len(flags) < len(batch) {
+				return true, false, errShort
+			}
+			for i, u := range batch {
+				if !flags[i] {
+					l.notLiked[u] = true
+				}
+			}
+			l.toConfirm = l.toConfirm[len(batch):]
+			return true, false, nil
+		}
+		l.confirming, l.confirmed, l.committing = false, true, true
+		return true, false, nil
+	}
+	if l.committing {
+		return true, s.commitLiked(ctx, l), nil
 	}
 	if l.verifying {
 		if len(l.candidates) > 0 {
@@ -477,17 +510,29 @@ func (s *Syncer) likedStep(ctx context.Context, c *cycle) (called, done bool, er
 // commitLiked writes what the read found; it reports whether the liked songs
 // are done for this check (false: read again).
 func (s *Syncer) commitLiked(ctx context.Context, l *likedScan) bool {
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
-		err := s.check(keyLiked, l.gen)
-		if errors.Is(err, errRestart) && (!l.ready || l.attempts >= maxAttempts) {
-			err = s.check(keyLiked, s.gen(keyLiked)) // carry on: see likedStep
-			l.adopted = true
+	l.committing = false
+	if !l.confirmed && (l.adopted || (s.gen(keyLiked) != l.gen && (!l.ready || l.attempts >= maxAttempts))) {
+		// Carried on over a change through PlayHead: confirm what would be
+		// added to the baseline, from the gen as of now (a change after it
+		// makes the commit confirm again).
+		l.adopted = true
+		l.gen = s.gen(keyLiked)
+		l.toConfirm, l.notLiked = l.unconfirmed(), map[string]bool{}
+		if len(l.toConfirm) > 0 {
+			l.confirming = true
+			return false
 		}
-		if err != nil {
+		l.confirmed = true
+	}
+	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+		if err := s.check(keyLiked, l.gen); err != nil {
 			return err
 		}
 		if !l.ready {
 			for _, u := range l.order {
+				if l.notLiked[u] {
+					continue
+				}
 				e := l.seen[u]
 				if _, err := insertSaved(ctx, tx, u, e.addedAt, e.item); err != nil {
 					return err
@@ -498,7 +543,7 @@ func (s *Syncer) commitLiked(ctx context.Context, l *likedScan) bool {
 		// Oldest first, as they happened.
 		for i := len(l.order) - 1; i >= 0; i-- {
 			u := l.order[i]
-			if l.known[u] {
+			if l.known[u] || l.notLiked[u] {
 				continue
 			}
 			e := l.seen[u]
@@ -532,14 +577,35 @@ func (s *Syncer) commitLiked(ctx context.Context, l *likedScan) bool {
 		return true
 	}
 	if errors.Is(err, errRestart) {
+		restart := l.ready && !l.adopted && l.attempts < maxAttempts
 		l.attempts++
-		l.started = false
+		if restart {
+			l.started = false // read again
+			return false
+		}
+		if l.attempts > 2*maxAttempts {
+			s.logErr(ctx, "liked", err) // it keeps changing: the next check tries again
+			return true
+		}
+		// Carry on: confirm again, from the gen as of now.
+		l.adopted, l.confirmed, l.committing = true, false, true
 		return false
 	}
 	if err != nil {
 		s.logErr(ctx, "liked", err)
 	}
 	return true
+}
+
+// unconfirmed lists the tracks the commit would add to the baseline.
+func (l *likedScan) unconfirmed() []string {
+	var out []string
+	for _, u := range l.order {
+		if !l.ready || !l.known[u] {
+			out = append(out, u)
+		}
+	}
+	return out
 }
 
 // storedTotal is the total kept with the baseline: Spotify's, when the read

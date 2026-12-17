@@ -82,7 +82,10 @@ with the details an event needs) and compares Spotify's lists with it every `lib
   `contains` answer shorter than the question is an error (the check ends and tries again later), never a removal.
   A read that is restarted by changes through PlayHead is restarted at most three times, and the silent baseline never
   (it would not finish under a stream of likes): what a read writes is idempotent (a track already inserted or deleted
-  is no event) and every removal is confirmed. Playlists are skipped while their `snapshot_id` is unchanged; a
+  is no event) and every removal is confirmed. A read carried on like this may still hold a track that was liked and
+  unliked through PlayHead meanwhile (its set of known tracks is older than the baseline), so before it is committed the
+  tracks it would add to the baseline are confirmed with `contains` too, and the ones not liked are left out; a change
+  during that confirmation confirms again, up to a cap, after which the check ends and the next one tries again. Playlists are skipped while their `snapshot_id` is unchanged; a
   changed one is read whole and, when it spans several pages, its snapshot is checked again so a mixed read is redone.
 - **Rate budget.** The check shares the client's background lane: one call per `spotify.background_interval`, held
   for two seconds after each user action and while Spotify is rate limiting. It is a step machine that keeps its progress in memory: a restart
