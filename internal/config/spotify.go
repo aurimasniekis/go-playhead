@@ -34,6 +34,13 @@ type Tracker struct {
 	ObservationRetention time.Duration `yaml:"observation_retention" desc:"How long the log of playback state transitions is kept (the plays themselves are kept forever)."`
 }
 
+// Library configures library change events (liked songs and playlists).
+type Library struct {
+	Enabled   bool          `yaml:"enabled" desc:"Watch the liked songs and playlists for changes and publish them as events. Runs only while events.pulse.enabled is true; the first check publishes nothing."`
+	Interval  time.Duration `yaml:"interval" desc:"How often a check for changes made in other Spotify apps starts. Changes made through PlayHead are published at once."`
+	Playlists string        `yaml:"playlists" desc:"Whose playlists' items are compared: owned (owned by the account, or collaborative), all (also followed ones), or off (no playlist events)."`
+}
+
 // Stats configures which plays count in the history and the statistics.
 type Stats struct {
 	MinListenedPercent int `yaml:"min_listened_percent" desc:"A play counts in the history and in every statistic only when at least this percentage of the track was listened to. 0 counts every play. Shorter plays are still recorded and can be shown with include_all."`
@@ -57,7 +64,7 @@ func trackerDefaults() Tracker {
 		PauseGrace: 15 * time.Minute, MinPlay: 30 * time.Second, ReconcileInterval: 10 * time.Minute, ObservationRetention: 14 * 24 * time.Hour}
 }
 
-// validateSpotify checks the spotify, tracker, import and mcp.oauth keys.
+// validateSpotify checks the spotify, tracker, library, import and mcp.oauth keys.
 func (c *Config) validateSpotify() []error {
 	var errs []error
 	add := func(key, format string, a ...any) {
@@ -99,10 +106,16 @@ func (c *Config) validateSpotify() []error {
 		{"tracker.min_play", t.MinPlay, 0, 10 * time.Minute},
 		{"tracker.reconcile_interval", t.ReconcileInterval, time.Minute, 24 * time.Hour},
 		{"tracker.observation_retention", t.ObservationRetention, time.Hour, 366 * 24 * time.Hour},
+		{"library.interval", c.Library.Interval, time.Minute, 24 * time.Hour},
 	} {
 		if d.v < d.min || d.v > d.max {
 			add(d.key, "must be between %s and %s", d.min, d.max)
 		}
+	}
+	switch c.Library.Playlists {
+	case "owned", "all", "off":
+	default:
+		add("library.playlists", "must be owned, all or off (got %q)", c.Library.Playlists)
 	}
 	if c.Stats.MinListenedPercent < 0 || c.Stats.MinListenedPercent > 100 {
 		add("stats.min_listened_percent", "must be between 0 and 100")

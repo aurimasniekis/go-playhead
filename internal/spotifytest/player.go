@@ -15,11 +15,13 @@ import (
 // Fake and is guarded by Fake's mutex.
 type World struct {
 	// Free makes player commands fail as they do without Premium.
-	Free     bool
-	Catalog  []*spotify.Item
-	Devices  []spotify.Device
-	Queue    []*spotify.Item
-	Saved    []string // URIs, newest first
+	Free    bool
+	Catalog []*spotify.Item
+	Devices []spotify.Device
+	Queue   []*spotify.Item
+	Saved   []string // URIs, newest first
+	// SavedAt is when each saved URI was saved (Spotify's added_at); absent: 2026-11-01T10:00:00Z.
+	SavedAt  map[string]string
 	Lists    []*fakePlaylist
 	Recent   []spotify.PlayedItem
 	Commands []string // "METHOD /path?query body", in order
@@ -446,9 +448,17 @@ func (f *Fake) serveWorld(w http.ResponseWriter, r *http.Request, path string) b
 		// A track lookup (market=from_token): the catalogue's item with its is_playable, or a generated one.
 		writeJSON(w, http.StatusOK, f.item("spotify:track:"+strings.TrimPrefix(path, "/tracks/")))
 	case call == "GET /me/tracks":
-		var all []spotify.SavedTrack
+		// The liked songs: the saved tracks (saved episodes are listed elsewhere).
+		all := []spotify.SavedTrack{}
 		for _, u := range f.w.Saved {
-			all = append(all, spotify.SavedTrack{AddedAt: "2026-11-01T10:00:00Z", Track: f.item(u)})
+			if !strings.HasPrefix(u, "spotify:track:") {
+				continue
+			}
+			at := f.w.SavedAt[u]
+			if at == "" {
+				at = "2026-11-01T10:00:00Z"
+			}
+			all = append(all, spotify.SavedTrack{AddedAt: at, Track: f.item(u)})
 		}
 		writeJSON(w, http.StatusOK, paging(r, all))
 	case call == "GET /me/library/contains":
@@ -458,11 +468,7 @@ func (f *Fake) serveWorld(w http.ResponseWriter, r *http.Request, path string) b
 		}
 		writeJSON(w, http.StatusOK, out)
 	case call == "PUT /me/library":
-		for _, u := range strings.Split(q.Get("uris"), ",") {
-			if !contains(f.w.Saved, u) {
-				f.w.Saved = append([]string{u}, f.w.Saved...)
-			}
-		}
+		f.saveLocked(strings.Split(q.Get("uris"), ",")...)
 		w.WriteHeader(http.StatusOK)
 	case call == "DELETE /me/library":
 		f.w.Saved = without(f.w.Saved, strings.Split(q.Get("uris"), ","))
@@ -512,6 +518,7 @@ func (f *Fake) serveWorld(w http.ResponseWriter, r *http.Request, path string) b
 			if body.Public != nil {
 				l.Public = body.Public
 			}
+			l.SnapshotID = f.next("snap")
 			w.WriteHeader(http.StatusOK)
 		case "GET items":
 			var all []spotify.PlaylistItem
@@ -525,14 +532,16 @@ func (f *Fake) serveWorld(w http.ResponseWriter, r *http.Request, path string) b
 				at = min(*body.Position, at)
 			}
 			l.URIs = append(l.URIs[:at:at], append(append([]string{}, body.URIs...), l.URIs[at:]...)...)
-			writeJSON(w, http.StatusCreated, map[string]string{"snapshot_id": "snap2"})
+			l.SnapshotID = f.next("snap")
+			writeJSON(w, http.StatusCreated, map[string]string{"snapshot_id": l.SnapshotID})
 		case "DELETE items":
 			var gone []string
 			for _, it := range body.Items {
 				gone = append(gone, it.URI)
 			}
 			l.URIs = without(l.URIs, gone)
-			writeJSON(w, http.StatusOK, map[string]string{"snapshot_id": "snap3"})
+			l.SnapshotID = f.next("snap")
+			writeJSON(w, http.StatusOK, map[string]string{"snapshot_id": l.SnapshotID})
 		default:
 			return false
 		}
@@ -540,6 +549,62 @@ func (f *Fake) serveWorld(w http.ResponseWriter, r *http.Request, path string) b
 		return false
 	}
 	return true
+}
+
+// saveLocked saves URIs that are not saved yet, newest first, each with
+// its own added_at.
+func (f *Fake) saveLocked(uris ...string) {
+	if f.w.SavedAt == nil {
+		f.w.SavedAt = map[string]string{}
+	}
+	for _, u := range uris {
+		if u == "" || contains(f.w.Saved, u) {
+			continue
+		}
+		f.seq++
+		f.w.Saved = append([]string{u}, f.w.Saved...)
+		f.w.SavedAt[u] = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC).Add(time.Duration(f.seq) * time.Minute).Format(time.RFC3339)
+	}
+}
+
+// Like saves tracks as another Spotify app would: newest first, with an added_at each.
+func (f *Fake) Like(uris ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.saveLocked(uris...)
+}
+
+// Unlike removes saved tracks as another Spotify app would.
+func (f *Fake) Unlike(uris ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.w.Saved = without(f.w.Saved, uris)
+}
+
+// EditPlaylist changes a playlist as another Spotify app would: fn gets its
+// details and items and returns the new items. The snapshot id changes.
+func (f *Fake) EditPlaylist(id string, fn func(p *spotify.Playlist, uris []string) []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, l := range f.w.Lists {
+		if l.ID == id {
+			l.URIs = fn(&l.Playlist, append([]string(nil), l.URIs...))
+			l.SnapshotID = f.next("snap")
+		}
+	}
+}
+
+// DeletePlaylist removes a playlist from the account's playlists (deleted or unfollowed).
+func (f *Fake) DeletePlaylist(id string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var keep []*fakePlaylist
+	for _, l := range f.w.Lists {
+		if l.ID != id {
+			keep = append(keep, l)
+		}
+	}
+	f.w.Lists = keep
 }
 
 func (f *Fake) playlistJSON(l *fakePlaylist) *spotify.Playlist {

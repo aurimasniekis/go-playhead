@@ -267,16 +267,16 @@ func (c *Client) Search(ctx context.Context, query string, types []string, limit
 }
 
 // SavedTracks lists the saved ("liked") tracks, newest first.
-func (c *Client) SavedTracks(ctx context.Context, limit, offset int) (*Paging[SavedTrack], error) {
+func (c *Client) SavedTracks(ctx context.Context, lane Lane, limit, offset int) (*Paging[SavedTrack], error) {
 	var out Paging[SavedTrack]
-	_, err := c.Do(ctx, LaneInteractive, http.MethodGet, pathSavedTracks, page(limit, offset), nil, &out)
+	_, err := c.Do(ctx, lane, http.MethodGet, pathSavedTracks, page(limit, offset), nil, &out)
 	return &out, err
 }
 
 // LibraryContains reports, for each URI, whether it is in the library.
-func (c *Client) LibraryContains(ctx context.Context, uris []string) ([]bool, error) {
+func (c *Client) LibraryContains(ctx context.Context, lane Lane, uris []string) ([]bool, error) {
 	var out []bool
-	_, err := c.Do(ctx, LaneInteractive, http.MethodGet, pathLibraryContains, url.Values{"uris": {strings.Join(uris, ",")}}, nil, &out)
+	_, err := c.Do(ctx, lane, http.MethodGet, pathLibraryContains, url.Values{"uris": {strings.Join(uris, ",")}}, nil, &out)
 	return out, err
 }
 
@@ -291,9 +291,9 @@ func (c *Client) LibraryRemove(ctx context.Context, uris []string) error {
 }
 
 // MyPlaylists lists the playlists the user owns or follows.
-func (c *Client) MyPlaylists(ctx context.Context, limit, offset int) (*Paging[*Playlist], error) {
+func (c *Client) MyPlaylists(ctx context.Context, lane Lane, limit, offset int) (*Paging[*Playlist], error) {
 	var out Paging[*Playlist]
-	_, err := c.Do(ctx, LaneInteractive, http.MethodGet, pathMyPlaylists, page(limit, offset), nil, &out)
+	_, err := c.Do(ctx, lane, http.MethodGet, pathMyPlaylists, page(limit, offset), nil, &out)
 	return &out, err
 }
 
@@ -305,11 +305,11 @@ func (c *Client) Playlist(ctx context.Context, lane Lane, id string) (*Playlist,
 }
 
 // PlaylistItems lists a playlist's entries.
-func (c *Client) PlaylistItems(ctx context.Context, id string, limit, offset int) (*Paging[PlaylistItem], error) {
+func (c *Client) PlaylistItems(ctx context.Context, lane Lane, id string, limit, offset int) (*Paging[PlaylistItem], error) {
 	var out Paging[PlaylistItem]
 	q := page(limit, offset)
 	q.Set("additional_types", "episode")
-	_, err := c.Do(ctx, LaneInteractive, http.MethodGet, pathPlaylist+url.PathEscape(id)+"/items", q, nil, &out)
+	_, err := c.Do(ctx, lane, http.MethodGet, pathPlaylist+url.PathEscape(id)+"/items", q, nil, &out)
 	return &out, err
 }
 

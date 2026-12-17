@@ -16,6 +16,7 @@ import (
 	"github.com/aurimasniekis/go-playhead/internal/domain"
 	"github.com/aurimasniekis/go-playhead/internal/events"
 	"github.com/aurimasniekis/go-playhead/internal/importer"
+	"github.com/aurimasniekis/go-playhead/internal/library"
 	"github.com/aurimasniekis/go-playhead/internal/oauthsrv"
 	"github.com/aurimasniekis/go-playhead/internal/player"
 	"github.com/aurimasniekis/go-playhead/internal/plays"
@@ -46,6 +47,8 @@ type Services struct {
 	// history exports.
 	Reconciler *tracker.Reconciler
 	Imports    *importer.Service
+	// Library publishes liked songs and playlist changes as events.
+	Library *library.Syncer
 	// OAuth is the authorization server MCP clients sign in through.
 	OAuth *oauthsrv.Service
 
@@ -75,6 +78,7 @@ var features = []feature{
 	{name: "core", wire: wireCore},
 	{name: "spotify", needs: []string{"core"}, wire: wireSpotify},
 	{name: "tracker", needs: []string{"core", "spotify"}, wire: wireTracker},
+	{name: "library", needs: []string{"core", "spotify", "tracker"}, wire: wireLibrary},
 	{name: "oauth", needs: []string{"core"}, wire: wireOAuth},
 }
 

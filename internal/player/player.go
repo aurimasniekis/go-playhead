@@ -1,6 +1,7 @@
 // Package player controls Spotify playback and reads and edits the Spotify
 // library and playlists. Everything here is a live call to Spotify: PlayHead
-// keeps no copy of the library.
+// keeps no copy of the library to read from (internal/library keeps a
+// baseline only to publish library changes as events).
 package player
 
 import (
@@ -30,6 +31,25 @@ type Service struct {
 	// QueueChecks are the waits before each read of the queue that confirms
 	// an add (nil: DefaultQueueChecks).
 	QueueChecks []time.Duration
+	// Library publishes the library and playlist changes made here (nil:
+	// none).
+	Library LibraryEvents
+}
+
+// Writer writes inside the transaction that audits a change.
+type Writer = func(ctx context.Context, tx *sql.Tx, now time.Time) error
+
+// LibraryEvents publishes library and playlist changes made through the
+// service. The Saving and Editing methods are called before a write is sent
+// to Spotify; the others after Spotify accepted it, and return what to write
+// in the transaction that audits it (nil: nothing).
+type LibraryEvents interface {
+	SavingTracks()
+	EditingPlaylist(id string) // "" before a playlist is created
+	TracksSaved(ctx context.Context, uris []string, removed bool) Writer
+	PlaylistItemsEdited(ctx context.Context, id string, uris []string, position *int, removed bool) Writer
+	PlaylistCreated(ctx context.Context, p *spotify.Playlist) Writer
+	PlaylistUpdated(ctx context.Context, p *spotify.Playlist) Writer
 }
 
 func (s *Service) nudge() {
@@ -478,7 +498,7 @@ func nextOffset(offset, got, total int) *int {
 
 // SavedTracks lists the saved ("liked") tracks, newest first.
 func (s *Service) SavedTracks(ctx context.Context, limit, offset int) (*List[Entry], error) {
-	p, err := s.Client.SavedTracks(ctx, limit, offset)
+	p, err := s.Client.SavedTracks(ctx, spotify.LaneInteractive, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -503,7 +523,7 @@ func (s *Service) Contains(ctx context.Context, uris []string) ([]Saved, error) 
 	if err != nil {
 		return nil, err
 	}
-	flags, err := s.Client.LibraryContains(ctx, list)
+	flags, err := s.Client.LibraryContains(ctx, spotify.LaneInteractive, list)
 	if err != nil {
 		return nil, err
 	}
@@ -514,8 +534,18 @@ func (s *Service) Contains(ctx context.Context, uris []string) ([]Saved, error) 
 	return out, nil
 }
 
-func (s *Service) audit(ctx context.Context, action, kind, id string, details map[string]any) error {
-	return s.Tx(ctx, func(tx *sql.Tx, now time.Time) error { return domain.Audit(ctx, tx, now, action, kind, id, details) })
+// audit records an action, and what the library writer w adds, in one
+// transaction.
+func (s *Service) audit(ctx context.Context, action, kind, id string, details map[string]any, w Writer) error {
+	return s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+		if err := domain.Audit(ctx, tx, now, action, kind, id, details); err != nil {
+			return err
+		}
+		if w != nil {
+			return w(ctx, tx, now)
+		}
+		return nil
+	})
 }
 
 // Save adds tracks or episodes to the library, or removes them.
@@ -525,6 +555,9 @@ func (s *Service) Save(ctx context.Context, uris []string, remove bool) error {
 		return err
 	}
 	action := "library.save"
+	if s.Library != nil {
+		s.Library.SavingTracks()
+	}
 	if remove {
 		action = "library.remove"
 		err = s.Client.LibraryRemove(ctx, list)
@@ -534,14 +567,18 @@ func (s *Service) Save(ctx context.Context, uris []string, remove bool) error {
 	if err != nil {
 		return err
 	}
-	return s.audit(ctx, action, "library", "library", map[string]any{"uris": list})
+	var w Writer
+	if s.Library != nil {
+		w = s.Library.TracksSaved(ctx, list, remove)
+	}
+	return s.audit(ctx, action, "library", "library", map[string]any{"uris": list}, w)
 }
 
 // ---------- playlists ----------
 
 // Playlists lists the playlists the connected account owns or follows.
 func (s *Service) Playlists(ctx context.Context, limit, offset int) (*List[PlaylistHit], error) {
-	p, err := s.Client.MyPlaylists(ctx, limit, offset)
+	p, err := s.Client.MyPlaylists(ctx, spotify.LaneInteractive, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -577,7 +614,7 @@ func (s *Service) PlaylistItems(ctx context.Context, id string, limit, offset in
 	if err != nil {
 		return nil, err
 	}
-	p, err := s.Client.PlaylistItems(ctx, id, limit, offset)
+	p, err := s.Client.PlaylistItems(ctx, spotify.LaneInteractive, id, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -603,21 +640,31 @@ func (s *Service) CreatePlaylist(ctx context.Context, name, description string, 
 			return nil, err
 		}
 	}
+	if s.Library != nil {
+		s.Library.EditingPlaylist("")
+	}
 	p, err := s.Client.CreatePlaylist(ctx, name, description, public)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.audit(ctx, "playlist.create", "playlist", p.ID, map[string]any{"name": name}); err != nil {
+	var addErr error
+	if len(list) > 0 {
+		if addErr = s.Client.AddPlaylistItems(ctx, p.ID, list, nil); addErr == nil {
+			n := len(list)
+			p.Items = &struct {
+				Total int `json:"total"`
+			}{Total: n}
+		}
+	}
+	var w Writer
+	if s.Library != nil {
+		w = s.Library.PlaylistCreated(ctx, p)
+	}
+	if err := s.audit(ctx, "playlist.create", "playlist", p.ID, map[string]any{"name": name}, w); err != nil {
 		return nil, err
 	}
-	if len(list) > 0 {
-		if err := s.Client.AddPlaylistItems(ctx, p.ID, list, nil); err != nil {
-			return nil, err
-		}
-		n := len(list)
-		p.Items = &struct {
-			Total int `json:"total"`
-		}{Total: n}
+	if addErr != nil {
+		return nil, addErr
 	}
 	v := toPlaylist(p)
 	if v == nil {
@@ -638,13 +685,28 @@ func (s *Service) UpdatePlaylist(ctx context.Context, id string, name, descripti
 	if name != nil && strings.TrimSpace(*name) == "" {
 		return nil, domain.Invalid("name", "the name cannot be empty")
 	}
+	if s.Library != nil {
+		s.Library.EditingPlaylist(id)
+	}
 	if err := s.Client.UpdatePlaylist(ctx, id, name, description, public); err != nil {
 		return nil, err
 	}
-	if err := s.audit(ctx, "playlist.update", "playlist", id, nil); err != nil {
+	p, getErr := s.Client.Playlist(ctx, spotify.LaneInteractive, id)
+	var w Writer
+	if s.Library != nil && getErr == nil {
+		w = s.Library.PlaylistUpdated(ctx, p)
+	}
+	if err := s.audit(ctx, "playlist.update", "playlist", id, nil, w); err != nil {
 		return nil, err
 	}
-	return s.Playlist(ctx, id)
+	if getErr != nil {
+		return nil, getErr
+	}
+	v := toPlaylist(p)
+	if v == nil {
+		return nil, domain.NotFound("playlist")
+	}
+	return v, nil
 }
 
 // EditPlaylistItems adds items to a playlist or removes them.
@@ -658,6 +720,9 @@ func (s *Service) EditPlaylistItems(ctx context.Context, id string, uris []strin
 		return err
 	}
 	action := "playlist.add_items"
+	if s.Library != nil {
+		s.Library.EditingPlaylist(id)
+	}
 	if remove {
 		action = "playlist.remove_items"
 		err = s.Client.RemovePlaylistItems(ctx, id, list)
@@ -667,5 +732,9 @@ func (s *Service) EditPlaylistItems(ctx context.Context, id string, uris []strin
 	if err != nil {
 		return err
 	}
-	return s.audit(ctx, action, "playlist", id, map[string]any{"uris": list})
+	var w Writer
+	if s.Library != nil {
+		w = s.Library.PlaylistItemsEdited(ctx, id, list, position, remove)
+	}
+	return s.audit(ctx, action, "playlist", id, map[string]any{"uris": list}, w)
 }

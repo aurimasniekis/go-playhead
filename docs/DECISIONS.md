@@ -48,6 +48,42 @@ with a stable id. A crash between commit and publish loses nothing, and a rolled
 recovered plays publish nothing: only what the tracker saw live, so a consumer never sees history replayed as news
 ([Pulse events](guides/pulse.md)).
 
+## Library changes are found by comparing with a baseline
+
+Spotify has no webhooks, so liked songs and playlist changes made in other Spotify apps can only be found by asking.
+PlayHead keeps a baseline in SQLite (the liked songs, the account's playlists and the items of watched playlists, each
+with the details an event needs) and compares Spotify's lists with it every `library.interval` (default 5 minutes).
+
+- **Names.** `playhead.library.track_saved.v1` and `track_removed.v1` (one event per track, keyed by the track id),
+  `playhead.playlist.created.v1`, `deleted.v1`, `updated.v1` and `items_added.v1`, `items_removed.v1` (keyed by
+  the playlist id; one items event per change made through PlayHead, or per playlist and check). `created` also covers
+  a followed playlist and `deleted` an unfollowed one, because Spotify's list of playlists does not tell them apart;
+  `owned` in the payload does. `updated` lists the `changed` fields with the `previous` values. Subject keys are
+  lowercased because Pulse subjects must be; the payload carries the exact URI.
+- **Exactly once across both paths.** A change made through PlayHead is published in the transaction that audits it and
+  updates the baseline at the same time, so the check finds nothing new. A read that started before such a change is
+  thrown away and done again (a generation counter per list), so a stale read cannot publish it a second time or undo it.
+- **No flood.** The baseline is taken silently on the first check and again whenever the connection changes (another
+  account, or the same one connected anew, which changes `authorized_at`). Changes made while disconnected are lost on
+  purpose: after weeks away they would arrive as a burst of stale news. A playlist's items at the time it appears are
+  not sent as `items_added`.
+- **Cheap when nothing changed.** The liked songs are listed newest first, so additions are found by reading from the
+  top until a known track; if the count then adds up, nothing was removed. Otherwise the whole list is read, and every
+  track that seems gone is confirmed with Spotify's "contains" call before it is published, so a list that moved while
+  it was paged through cannot produce a false removal. Playlists are skipped while their `snapshot_id` is unchanged; a
+  changed one is read whole and, when it spans several pages, its snapshot is checked again so a mixed read is redone.
+- **Rate budget.** The check shares the client's background lane: one call per `spotify.background_interval`, held
+  for two seconds after each user action and while Spotify is rate limiting. It is a step machine that keeps its progress in memory: a restart
+  begins a new check, and the baseline only ever changes from a complete read.
+- **Duplicates.** Playlist items are a multiset of URIs; events give a `count` per item. Reordering is no change.
+  Spotify removes every copy of a removed item, and the event says how many that were.
+- **Times.** `detected_at` is when PlayHead made or found the change; `added_at` is Spotify's time for additions.
+  Removals and detail changes have no time at Spotify, which the contract says.
+- **Scopes.** Without `user-library-read` the liked songs are not checked, and without `playlist-read-private` the
+  playlists are not; granting a scope means connecting again, which takes a new baseline.
+- **Only with events.** The check exists to publish events; it does not run while Pulse is off, and `library.enabled`
+  turns it off on its own. Reading the library in the UI and through MCP stays a live call to Spotify.
+
 ## Assistants sign in through a narrow OAuth server
 
 MCP clients can connect with an API token, or by signing in to an OAuth 2.1 authorization server inside PlayHead (PKCE, rotating

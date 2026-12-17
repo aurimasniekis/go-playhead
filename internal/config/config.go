@@ -30,6 +30,7 @@ type Config struct {
 	MCP      MCP      `yaml:"mcp"`
 	Spotify  Spotify  `yaml:"spotify"`
 	Tracker  Tracker  `yaml:"tracker"`
+	Library  Library  `yaml:"library"`
 	Import   Import   `yaml:"import"`
 	Stats    Stats    `yaml:"stats"`
 	Events   Events   `yaml:"events"`
@@ -166,6 +167,7 @@ func Defaults() Config {
 			AccessTokenTTL: time.Hour, RefreshTokenTTL: 30 * 24 * time.Hour, GrantTTL: 180 * 24 * time.Hour, MaxClients: 500}},
 		Spotify: spotifyDefaults(),
 		Tracker: trackerDefaults(),
+		Library: Library{Enabled: true, Interval: 5 * time.Minute, Playlists: "owned"},
 		Import:  Import{MaxUploadBytes: 512 << 20},
 		Stats:   Stats{MinListenedPercent: 35},
 		Events: Events{Pulse: Pulse{

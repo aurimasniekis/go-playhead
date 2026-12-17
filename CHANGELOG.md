@@ -6,6 +6,21 @@ generated from Conventional Commits by the release workflow.
 
 ## [Unreleased]
 
+### Added
+
+- Library change events: `playhead.library.track_saved.v1` and `track_removed.v1` for the liked songs, and
+  `playhead.playlist.created.v1`, `deleted.v1`, `updated.v1` (name, description, public, collaborative, with the
+  previous values), `items_added.v1` and `items_removed.v1` (with a `count` per item, so duplicates are counted) for
+  playlists. Changes made through PlayHead are published at once (`detected_by: "playhead"`); changes made in other
+  Spotify apps are found by a check every `library.interval` (`detected_by: "poll"`), which compares Spotify's lists
+  with a baseline kept in the database, skips playlists whose `snapshot_id` did not change and confirms each removal
+  before publishing it. Each change is published once. The first check, and the first after the account is connected
+  again, take the baseline silently. The check runs only while Pulse is enabled and uses the background lane, one call
+  per `spotify.background_interval`. New settings `library.enabled` (default `true`), `library.interval` (`5m`) and
+  `library.playlists` (`owned`, `all` or `off`). Not verified against the real Spotify.
+- The fake Spotify (`cmd/fakespotify`, tests) gives each liked song its own `added_at`, changes a playlist's
+  `snapshot_id` on every edit, and can change the library as another Spotify app would.
+
 ## [0.1.4] - 2026-12-17
 
 ### Added

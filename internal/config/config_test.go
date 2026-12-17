@@ -94,7 +94,9 @@ func TestLoadReportsAllProblemsWithKeys(t *testing.T) {
 		"bogus: 1",
 		"tracker:",
 		"  min_play: 1h", // validation
-
+		"library:",
+		"  interval: 10s",
+		"  playlists: mine",
 	}, "\n")
 	_, err := Load(Options{
 		Path: "c.yaml", LookupEnv: envFrom(map[string]string{"PLAYHEAD_HTTP_MAX_BODY_BYTES": "lots"}),
@@ -108,6 +110,8 @@ func TestLoadReportsAllProblemsWithKeys(t *testing.T) {
 		"PLAYHEAD_AUTH_OIDC_CLIENT_SECRET",
 		"log.level: must be one of",
 		"tracker.min_play: must be between",
+		"library.interval: must be between",
+		"library.playlists: must be owned, all or off",
 		"bogus (line 9): unknown key",
 		"PLAYHEAD_HTTP_MAX_BODY_BYTES: invalid integer",
 	} {

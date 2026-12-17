@@ -35,8 +35,9 @@ PlayHead follows one Spotify account and keeps what it plays, so you can look ba
   playlists, in the web UI and as tools ([web UI](docs/guides/web-ui.md)).
 - **MCP server.** Every operation that is not browser-only is an MCP tool, with the same permissions and audit log.
   Assistants connect by signing in or with an API token ([MCP](docs/guides/mcp.md), [tool reference](docs/reference/mcp-tools.md)).
-- **Events.** Track started and finished, playback paused, resumed and stopped, and device changed are published to
-  Pulse (NATS JetStream) through a transactional outbox ([Pulse events](docs/guides/pulse.md),
+- **Events.** Track started and finished, playback paused, resumed and stopped, device changed, liked songs saved and
+  removed, and playlists created, deleted, updated and their items added and removed are published to Pulse (NATS
+  JetStream) through a transactional outbox ([Pulse events](docs/guides/pulse.md),
   [event contracts](docs/contracts/events.md)).
 - **Yours to run.** One static binary or container, a SQLite file and a key. Sign-in with a password and an
   authenticator app, or OIDC; least-privilege API tokens; an audit log; metrics; online backup and restore
@@ -109,6 +110,11 @@ Not verified:
 - **Sign-in from a real MCP client (Claude, Cursor) has not been run.** The OAuth flow is tested end to end with a
   hand-written client, in the test suite and in a browser.
 - The installed PWA on iOS has not been tried on a device.
+- **Library change events are tested against the fake only.** Changes made in other Spotify apps are found by polling
+  (every `library.interval`), so they arrive late and a change undone in between is not seen. They rest on readings of
+  Spotify's documentation that are not confirmed: that the liked songs are listed newest first, that a playlist's
+  `snapshot_id` changes with every edit of its items or details, and that `/me/library/contains` answers for liked
+  tracks. Changes made while the account was disconnected are not published.
 - **`clear_queue` is tested against the fake only.** It rests on two readings of Spotify's behaviour that are not
   confirmed: that an add goes after the user's queued items and before the album's or playlist's upcoming ones, and that
   skipping keeps the album or playlist, shuffle and repeat. It checks each skip and the queue afterwards and reports
