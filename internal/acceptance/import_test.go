@@ -135,6 +135,7 @@ func TestImportMergesWithRecordedPlaysAndIsRepeatable(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		defer rows.Close()
 		cols, _ := rows.Columns()
 		for rows.Next() {
 			vals := make([]any, len(cols))
@@ -149,7 +150,9 @@ func TestImportMergesWithRecordedPlaysAndIsRepeatable(t *testing.T) {
 				}
 			}
 		}
-		rows.Close()
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if leaks != 0 {
 		t.Fatal("the importer stored an IP address or the Spotify username")
@@ -317,12 +320,15 @@ func TestEnrichmentCompletesImportedTracks(t *testing.T) {
 	}
 	var states string
 	rows, _ := e.App.DB.R.Query(`SELECT spotify_uri || '=' || metadata_state FROM tracks ORDER BY spotify_uri`)
+	defer rows.Close()
 	for rows.Next() {
 		var s string
 		_ = rows.Scan(&s)
 		states += s + " "
 	}
-	rows.Close()
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	if states != "spotify:track:GONE=gone spotify:track:X=full " {
 		t.Fatalf("track states: %s", states)
 	}

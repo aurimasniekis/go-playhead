@@ -131,6 +131,14 @@ tracker:
   # How long the log of playback state transitions is kept (the plays themselves are kept forever).
   observation_retention: 336h
 
+library:
+  # Watch the liked songs and playlists for changes and publish them as events. Runs only while events.pulse.enabled is true; the first check publishes nothing.
+  enabled: true
+  # How often a check for changes made in other Spotify apps starts. Changes made through PlayHead are published at once.
+  interval: 5m
+  # Whose playlists' items are compared: owned (owned by the account, or collaborative), all (also followed ones), or off (no playlist events).
+  playlists: owned
+
 import:
   # Maximum size of one uploaded Spotify history export (zip or JSON) in bytes.
   max_upload_bytes: 536870912

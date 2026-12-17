@@ -167,6 +167,9 @@ func TestTrackerPublishesPlaybackEvents(t *testing.T) {
 			t.Fatal("a secret is in an event payload")
 		}
 	}
+	if err := r.Err(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestNoEventsWhenPulseIsOff(t *testing.T) {
