@@ -5,6 +5,8 @@ import { withReauth } from '@/features/auth/reauth'
 
 interface Opts<V, D> {
   mutationFn: (vars: V) => Promise<D>
+  /** Identifies the mutation for useIsMutating. */
+  mutationKey?: QueryKey
   /** Query key prefixes invalidated after success (see qk in lib/api/queries.ts). */
   invalidate?: QueryKey[]
   /** Announced on success; never shown before the server confirmed. */
@@ -22,6 +24,7 @@ interface Opts<V, D> {
 export function usePlayHeadMutation<V = void, D = unknown>(o: Opts<V, D>) {
   const qc = useQueryClient()
   return useMutation<D, Error, V>({
+    mutationKey: o.mutationKey,
     mutationFn: (v) => (o.reauth ? withReauth(() => o.mutationFn(v)) : o.mutationFn(v)),
     onSuccess: async (data, vars) => {
       await Promise.all((o.invalidate ?? []).map((k) => qc.invalidateQueries({ queryKey: k })))

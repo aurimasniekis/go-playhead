@@ -442,6 +442,9 @@ func (f *Fake) serveWorld(w http.ResponseWriter, r *http.Request, path string) b
 		}
 		writeJSON(w, http.StatusOK, out)
 
+	case strings.HasPrefix(call, "GET /tracks/"):
+		// A track lookup (market=from_token): the catalogue's item with its is_playable, or a generated one.
+		writeJSON(w, http.StatusOK, f.item("spotify:track:"+strings.TrimPrefix(path, "/tracks/")))
 	case call == "GET /me/tracks":
 		var all []spotify.SavedTrack
 		for _, u := range f.w.Saved {

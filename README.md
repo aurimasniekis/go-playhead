@@ -115,6 +115,11 @@ Not verified:
   `queue_not_cleared` rather than success when either does not hold; a stopped clear can leave the marker (a copy of
   the playing track) queued. The skipped items are heard for a moment each, and whether a paused device starts playing on
   a skip depends on the device.
+- **`add_to_queue` with `position: "next"` is tested against the fake only.** It is built on `clear_queue` (clear, add the
+  new items, add the old ones again), so it rests on the same two unconfirmed readings of Spotify's behaviour. It is
+  refused when 20 or more items are queued (it skipped nothing and added nothing but the marker, a copy of the playing
+  track that may still be queued). A failed add never stops the others from being tried; the error names the items
+  known not to be back in the queue and, apart, those that may be.
 - **The queue check of `add_to_queue` is tested against the fake only.** How late the real Spotify shows a queued item,
   and which drops it reports through `is_playable`, is taken from its documentation; the waits (about 2.5 s in all)
   may need tuning. Two assumptions are untested against it: that Spotify's queue lists only the next 20 items (an add

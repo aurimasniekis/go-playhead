@@ -1,11 +1,12 @@
 import * as React from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Bookmark, ListPlus, Play, Search as SearchIcon, X } from 'lucide-react'
+import { Bookmark, ListPlus, ListStart, MoreHorizontal, Play, Search as SearchIcon, X } from 'lucide-react'
 import { PageContainer, PageHeader } from '@/components/shell/PageHeader'
 import { IconButton } from '@/components/ui/button'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/feedback'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { useAddToQueue, usePlay, useSaveTrack } from '@/features/playback/commands'
+import { useAddToQueue, usePlay, usePlayerBusy, usePlayNext, useSaveTrack } from '@/features/playback/commands'
 import { TrackList, TrackRow } from '@/features/playback/TrackRow'
 import { searchQuery } from '@/lib/api/queries'
 import { useDebouncedValue } from '@/lib/debounce'
@@ -23,14 +24,17 @@ export function SearchPage({ initialQuery = '' }: { initialQuery?: string }) {
   const res = useQuery({ ...searchQuery(q), enabled: canRead && q.length > 0 })
   const play = usePlay()
   const queue = useAddToQueue()
+  const playNext = usePlayNext()
   const save = useSaveTrack()
+  // Play next clears and refills the queue: no other play or queue command may run meanwhile.
+  const busy = usePlayerBusy()
   const inputRef = React.useRef<HTMLInputElement>(null)
 
   const total = res.data ? res.data.tracks.length + res.data.albums.length + res.data.artists.length + res.data.playlists.length : 0
   const waiting = q !== text.trim() || (res.isFetching && !res.data)
 
   const playButton = (label: string, target: Parameters<typeof play.mutate>[0]) =>
-    canControl && <IconButton label={label} icon={<Play />} onClick={() => play.mutate(target)} disabled={play.isPending} tooltipSide="left" />
+    canControl && <IconButton label={label} icon={<Play />} onClick={() => play.mutate(target)} disabled={busy} tooltipSide="left" />
 
   return (
     <PageContainer>
@@ -95,11 +99,42 @@ export function SearchPage({ initialQuery = '' }: { initialQuery?: string }) {
                     title={t.name}
                     subtitle={[t.artist_names, t.album?.name].filter(Boolean).join(' · ')}
                     meta={formatClock(t.duration_ms)}
+                    metaClassName="hidden sm:block"
                     actions={
                       <>
                         {playButton(`Play ${t.name}`, { uris: [t.uri] })}
-                        {canControl && <IconButton label={`Add ${t.name} to the queue`} icon={<ListPlus />} onClick={() => queue.mutate(t.uri)} disabled={queue.isPending} tooltipSide="left" />}
-                        {canSave && <IconButton label={`Save ${t.name} to your library`} icon={<Bookmark />} onClick={() => save.mutate(t.uri)} disabled={save.isPending} tooltipSide="left" />}
+                        {/* From sm up each action is a button; on a phone they share one menu so the title keeps its room. */}
+                        <span className="hidden items-center gap-0.5 sm:flex">
+                          {canControl && <IconButton label={`Add ${t.name} to the queue`} icon={<ListPlus />} onClick={() => queue.mutate(t.uri)} disabled={busy} tooltipSide="left" />}
+                          {canControl && <IconButton label={`Play ${t.name} next`} icon={<ListStart />} onClick={() => playNext.mutate(t.uri)} disabled={busy} tooltipSide="left" />}
+                          {canSave && <IconButton label={`Save ${t.name} to your library`} icon={<Bookmark />} onClick={() => save.mutate(t.uri)} disabled={save.isPending} tooltipSide="left" />}
+                        </span>
+                        {(canControl || canSave) && (
+                          <span className="sm:hidden">
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <IconButton label={`More actions for ${t.name}`} icon={<MoreHorizontal />} tooltip={false} />
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                {canControl && (
+                                  <DropdownMenuItem disabled={busy} onSelect={() => queue.mutate(t.uri)}>
+                                    <ListPlus aria-hidden="true" /> Add to queue
+                                  </DropdownMenuItem>
+                                )}
+                                {canControl && (
+                                  <DropdownMenuItem disabled={busy} onSelect={() => playNext.mutate(t.uri)}>
+                                    <ListStart aria-hidden="true" /> Play next
+                                  </DropdownMenuItem>
+                                )}
+                                {canSave && (
+                                  <DropdownMenuItem disabled={save.isPending} onSelect={() => save.mutate(t.uri)}>
+                                    <Bookmark aria-hidden="true" /> Save to your library
+                                  </DropdownMenuItem>
+                                )}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </span>
+                        )}
                       </>
                     }
                   />

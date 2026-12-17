@@ -655,7 +655,7 @@ export interface paths {
         put?: never;
         /**
          * Add tracks to the queue
-         * @description Queues tracks or episodes after the current item, in order, then reads the queue back to confirm each one (for up to about 2.5 s). Spotify accepts an add without queueing it when the device is idle or the track cannot play in the account's market, so status queued means every item was seen in the queue. Otherwise the call fails with queue_not_confirmed, and details.items gives each item's outcome and reason (no_active_device, device_restricted, other_device, not_playable, not_seen, unverified, spotify_error, not_sent). Check get_queue before retrying such an item, so it is not queued twice. Spotify's queue shows only the next 20 items: when the queue is longer and nothing is wrong with the device or the track, the call succeeds with status accepted_unverified and the items confirmed false with reason beyond_window. They are probably queued: do NOT add an accepted_unverified item again. Fails with no_active_device when no device is active.
+         * @description Queues tracks or episodes after the current item, in order, then reads the queue back to confirm each one (for up to about 2.5 s). Spotify accepts an add without queueing it when the device is idle or the track cannot play in the account's market, so status queued means every item was seen in the queue. Otherwise the call fails with queue_not_confirmed, and details.items gives each item's outcome and reason (no_active_device, device_restricted, other_device, not_playable, not_seen, unverified, spotify_error, not_sent). Check get_queue before retrying such an item, so it is not queued twice. Spotify's queue shows only the next 20 items: when the queue is longer and nothing is wrong with the device or the track, the call succeeds with status accepted_unverified and the items confirmed false with reason beyond_window. They are probably queued: do NOT add an accepted_unverified item again. Fails with no_active_device when no device is active. With position next the items go in front of what you queued: Spotify only appends, so PlayHead clears your queue the way clear_queue does (the playing track stays at its position, a paused player stays paused, the tracker records nothing extra), adds the new items, adds your old items again in their original order and confirms all of them; the result has the new items, the restored ones and the queue read back. Before it changes anything it checks that each new track exists and can play in the account's market, and refuses otherwise. It is refused (queue_not_cleared, reason not_visible) when you have queued 20 or more items: it skipped nothing and added nothing but the marker (a copy of the playing track that may still be queued), and details.not_queued lists the new items, which were NOT queued. The same code, with another reason, means the clear stopped part way (the new items were NOT queued, and details.removed are the items it skipped). Once the queue is cleared every add is tried, whatever happens to the others. If an add fails, queue_not_confirmed (or the Spotify error) lists in details.not_restored the removed items known NOT to be queued (add them again) and in details.may_be_queued those that may be (check get_queue first). A 429 or an expired login on an add stops the remaining adds, and the queue is then reported in not_restored. Other Spotify clients can change the queue while a play next runs, so check get_queue afterwards. position next is not verified against the real Spotify.
          */
         post: operations["add-to-queue"];
         /**
@@ -1863,11 +1863,21 @@ export interface components {
         QueueInBody: {
             /** @description Spotify device id from list_devices. Omit to use the active device. */
             device_id?: string;
+            /**
+             * @description end (default): behind what is queued. next: in front of what you queued, so it plays first after the current item; the queue you had follows, in its original order. Spotify can only append, so next clears your queue and queues everything again (see clear_queue); it is refused when you have queued 20 or more items.
+             * @enum {string}
+             */
+            position?: "end" | "next";
             /** @description Tracks or episodes to queue, in order. */
             uris: string[];
         };
         QueueResult: {
+            /** @description The items you asked to queue, in order. */
             items: components["schemas"]["QueuedItem"][];
+            /** @description position next only: the queue read back at the end, so the final order is visible: the new items first, then the restored ones. Absent when it could not be read. */
+            queue?: components["schemas"]["Queue"];
+            /** @description position next only: the items that were queued before and were put back behind the new ones, in their original order. */
+            restored?: components["schemas"]["QueuedItem"][];
             /**
              * @description queued: every item was seen in Spotify's queue. accepted_unverified: Spotify accepted the add and nothing is wrong, but the queue is longer than the 20 items it shows, so the items (confirmed: false, reason beyond_window) cannot be seen; do not add them again. An add that is shown to be dropped is an error (queue_not_confirmed).
              * @enum {string}

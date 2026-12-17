@@ -118,8 +118,11 @@ func spotifyError(err error) *api.Error {
 		if removed == nil {
 			removed = []player.Item{}
 		}
-		return api.Errorf(http.StatusConflict, "queue_not_cleared", nc.Error()).WithDetails(map[string]any{
-			"reason": nc.Reason, "removed": removed, "queue": nc.Queue, "marker_may_remain": nc.MarkerLeft})
+		details := map[string]any{"reason": nc.Reason, "removed": removed, "queue": nc.Queue, "marker_may_remain": nc.MarkerLeft}
+		if len(nc.NotQueued) > 0 {
+			details["not_queued"] = nc.NotQueued // position next: the new items, none of them queued
+		}
+		return api.Errorf(http.StatusConflict, "queue_not_cleared", nc.Error()).WithDetails(details)
 	}
 	switch {
 	case errors.Is(err, spotify.ErrNotConfigured):
@@ -166,12 +169,21 @@ func spotifyError(err error) *api.Error {
 // are kept (a 429 stays a 429 with retry_after_seconds).
 func notQueuedError(nq *player.NotQueuedError) *api.Error {
 	details := map[string]any{"items": nq.Items}
+	if nq.Removed > 0 || len(nq.NotRestored) > 0 || len(nq.MayBeQueued) > 0 {
+		// Position next: what became of the items it removed from the user's queue.
+		// Empty lists, not null.
+		details["not_restored"] = append([]player.Item{}, nq.NotRestored...)
+		details["may_be_queued"] = append([]player.Item{}, nq.MayBeQueued...)
+	}
 	if nq.Cause != nil {
 		if inner := spotifyError(nq.Cause); inner != nil {
 			if d, ok := inner.ErrorBody.Error.Details.(map[string]any); ok {
 				for k, v := range d {
 					details[k] = v
 				}
+			}
+			if note := nq.RestoreNote(); note != "" {
+				inner.ErrorBody.Error.Message += ". " + note
 			}
 			return inner.WithDetails(details)
 		}

@@ -9,7 +9,7 @@ import { formatClock } from '@/lib/format'
 import { disallowed, nextRepeat, progressNow } from '@/lib/playback'
 import { cn } from '@/lib/utils'
 import { Artwork } from './Artwork'
-import { usePlayerCommand } from './commands'
+import { usePlayerBusy, usePlayerCommand } from './commands'
 import { DevicePicker } from './DevicePicker'
 
 /**
@@ -52,6 +52,7 @@ export function Player({ np, canControl }: { np: NowPlaying; canControl: boolean
 
   const seekCmd = usePlayerCommand<number>({ request: (ms) => ({ path: '/playback/seek', body: { position_ms: ms } }) })
   const skip = usePlayerCommand<'next' | 'previous'>({ request: (direction) => ({ path: '/playback/skip', body: { direction } }) })
+  const busy = usePlayerBusy()
   const play = usePlayerCommand({ request: () => ({ path: '/playback/play', body: {} }) })
   const pause = usePlayerCommand({ request: () => ({ path: '/playback/pause', body: {} }) })
   const options = usePlayerCommand<{ shuffle?: boolean; repeat?: NowPlaying['repeat']; volume_percent?: number }>({ request: (body) => ({ path: '/playback/options', body }) })
@@ -119,7 +120,7 @@ export function Player({ np, canControl }: { np: NowPlaying; canControl: boolean
                 icon={<Shuffle />}
               />
               <Tooltip content="Previous">
-                <Button variant="secondary" size="icon" aria-label="Previous track" disabled={disallowed(np, 'skipping_prev')} onClick={() => skip.mutate('previous')} className="size-11 rounded-full pointer-coarse:size-12">
+                <Button variant="secondary" size="icon" aria-label="Previous track" disabled={busy || disallowed(np, 'skipping_prev')} onClick={() => skip.mutate('previous')} className="size-11 rounded-full pointer-coarse:size-12">
                   <SkipBack aria-hidden="true" />
                 </Button>
               </Tooltip>
@@ -127,7 +128,7 @@ export function Player({ np, canControl }: { np: NowPlaying; canControl: boolean
                 <Button
                   variant="primary"
                   aria-label={playing ? 'Pause' : 'Play'}
-                  disabled={disallowed(np, playing ? 'pausing' : 'resuming')}
+                  disabled={busy || disallowed(np, playing ? 'pausing' : 'resuming')}
                   onClick={() => (playing ? pause.mutate() : play.mutate())}
                   className="size-14 rounded-full p-0 pointer-coarse:size-14 [&_svg]:size-6"
                 >
@@ -135,7 +136,7 @@ export function Player({ np, canControl }: { np: NowPlaying; canControl: boolean
                 </Button>
               </Tooltip>
               <Tooltip content="Next">
-                <Button variant="secondary" size="icon" aria-label="Next track" disabled={disallowed(np, 'skipping_next')} onClick={() => skip.mutate('next')} className="size-11 rounded-full pointer-coarse:size-12">
+                <Button variant="secondary" size="icon" aria-label="Next track" disabled={busy || disallowed(np, 'skipping_next')} onClick={() => skip.mutate('next')} className="size-11 rounded-full pointer-coarse:size-12">
                   <SkipForward aria-hidden="true" />
                 </Button>
               </Tooltip>

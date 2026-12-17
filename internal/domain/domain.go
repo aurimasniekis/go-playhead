@@ -62,13 +62,22 @@ func (v *Validator) Err() error {
 }
 
 // ConflictError explains a state conflict (e.g. delete of an object in use).
-type ConflictError struct{ Message string }
+type ConflictError struct {
+	Message string
+	// Code is a stable error code for a conflict clients tell apart; empty is "conflict".
+	Code string
+}
 
 func (e ConflictError) Error() string { return e.Message }
 
 // Conflict returns a ConflictError.
 func Conflict(format string, a ...any) error {
 	return ConflictError{Message: fmt.Sprintf(format, a...)}
+}
+
+// ConflictCode is Conflict with its own stable error code.
+func ConflictCode(code, format string, a ...any) error {
+	return ConflictError{Message: fmt.Sprintf(format, a...), Code: code}
 }
 
 // ErrRevisionMismatch means an If-Match revision is stale.

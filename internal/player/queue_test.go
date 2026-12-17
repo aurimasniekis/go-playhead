@@ -263,3 +263,27 @@ func TestExplainPlayerReadFails(t *testing.T) {
 		t.Fatalf("claims the device is fine: %s", items[0].Message)
 	}
 }
+
+func TestMatchPrefixKeepsOrder(t *testing.T) {
+	sent := []string{uri("A"), uri("B")}
+	q := &spotify.Queue{Queue: []spotify.Item{item("B"), item("A")}}
+	items, missing, beyond := matchPrefix(sent, q)
+	if !items[0].Confirmed || items[1].Confirmed || len(missing) != 1 || missing[0] != 1 || len(beyond) != 0 {
+		t.Fatalf("%+v %v %v", items, missing, beyond)
+	}
+}
+
+func TestMatchPrefixOnlyTheTailCanBeBeyondTheWindow(t *testing.T) {
+	var sent []string
+	var q spotify.Queue
+	for i := range 23 {
+		sent = append(sent, uri(fmt.Sprintf("S%02d", i)))
+		if i != 3 && len(q.Queue) < QueueWindow {
+			q.Queue = append(q.Queue, item(fmt.Sprintf("S%02d", i)))
+		}
+	}
+	_, missing, beyond := matchPrefix(sent, &q)
+	if len(missing) != 1 || missing[0] != 3 || len(beyond) != 2 || beyond[0] != 21 {
+		t.Fatalf("missing %v beyond %v", missing, beyond)
+	}
+}
