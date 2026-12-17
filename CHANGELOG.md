@@ -6,6 +6,8 @@ generated from Conventional Commits by the release workflow.
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-17
+
 ### Fixed
 
 - Library events: a removal of a liked song that was confirmed before a change through PlayHead is confirmed again when
@@ -219,7 +221,8 @@ the [README](README.md).
 - The release archives include the guides.
 - The release workflow pins GoReleaser to an exact version.
 
-[Unreleased]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.6...HEAD
+[0.1.6]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.2...v0.1.3
