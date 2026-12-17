@@ -23,6 +23,14 @@ type World struct {
 	Lists    []*fakePlaylist
 	Recent   []spotify.PlayedItem
 	Commands []string // "METHOD /path?query body", in order
+	// DropQueueAdds makes queue adds answer 204 without queueing anything,
+	// as Spotify does for a device that is idle or asleep.
+	DropQueueAdds bool
+	// QueueLag is how many queue reads after an add still leave the added
+	// items out, as Spotify's queue shows them late.
+	QueueLag int
+
+	hidden, hiddenReads int // the last hidden queue items, for so many reads
 }
 
 type fakePlaylist struct {
@@ -90,7 +98,7 @@ func (f *Fake) Advance(d time.Duration) {
 
 func (f *Fake) item(uri string) *spotify.Item {
 	for _, it := range f.w.Catalog {
-		if it.URI == uri {
+		if it.URI == uri || (it.LinkedFrom != nil && it.LinkedFrom.URI == uri) {
 			return it
 		}
 	}
@@ -214,7 +222,14 @@ func (f *Fake) serveWorld(w http.ResponseWriter, r *http.Request, path string) b
 		if p != nil {
 			out.CurrentlyPlaying = p.Item
 		}
-		for _, it := range f.w.Queue {
+		shown := f.w.Queue
+		if f.w.hiddenReads > 0 {
+			f.w.hiddenReads--
+			shown = shown[:len(shown)-min(f.w.hidden, len(shown))]
+		} else {
+			f.w.hidden = 0
+		}
+		for _, it := range shown {
 			out.Queue = append(out.Queue, *it)
 		}
 		writeJSON(w, http.StatusOK, out)
@@ -302,7 +317,16 @@ func (f *Fake) serveWorld(w http.ResponseWriter, r *http.Request, path string) b
 		p.RepeatState = q.Get("state")
 		done()
 	case call == "POST /me/player/queue":
-		f.w.Queue = append(f.w.Queue, f.item(q.Get("uri")))
+		// Spotify accepts an add it then drops: on an idle device, or for a
+		// track that cannot play in the account's market.
+		it := f.item(q.Get("uri"))
+		if !f.w.DropQueueAdds && (it.IsPlayable == nil || *it.IsPlayable) {
+			f.w.Queue = append(f.w.Queue, it)
+			if f.w.QueueLag > 0 {
+				f.w.hidden++
+				f.w.hiddenReads = f.w.QueueLag
+			}
+		}
 		done()
 	case call == "PUT /me/player":
 		var target *spotify.Device

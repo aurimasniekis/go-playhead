@@ -13,6 +13,7 @@ import (
 
 	"github.com/aurimasniekis/go-playhead/internal/api"
 	"github.com/aurimasniekis/go-playhead/internal/auth"
+	"github.com/aurimasniekis/go-playhead/internal/player"
 	"github.com/aurimasniekis/go-playhead/internal/spotify"
 	"github.com/aurimasniekis/go-playhead/internal/spotifyconn"
 )
@@ -105,6 +106,10 @@ func registerSpotifyErrors() {
 }
 
 func spotifyError(err error) *api.Error {
+	var nq *player.NotQueuedError
+	if errors.As(err, &nq) {
+		return notQueuedError(nq)
+	}
 	switch {
 	case errors.Is(err, spotify.ErrNotConfigured):
 		return api.Errorf(http.StatusConflict, "spotify_not_connected", "Spotify is not configured on this server")
@@ -143,6 +148,24 @@ func spotifyError(err error) *api.Error {
 		return api.Errorf(http.StatusBadGateway, "spotify_unavailable", "Spotify could not be reached; try again shortly")
 	}
 	return nil
+}
+
+// notQueuedError reports an add_to_queue that is not confirmed, with each
+// item's outcome. When a Spotify error stopped the adds, its status and code
+// are kept (a 429 stays a 429 with retry_after_seconds).
+func notQueuedError(nq *player.NotQueuedError) *api.Error {
+	details := map[string]any{"items": nq.Items}
+	if nq.Cause != nil {
+		if inner := spotifyError(nq.Cause); inner != nil {
+			if d, ok := inner.ErrorBody.Error.Details.(map[string]any); ok {
+				for k, v := range d {
+					details[k] = v
+				}
+			}
+			return inner.WithDetails(details)
+		}
+	}
+	return api.Errorf(http.StatusConflict, "queue_not_confirmed", nq.Error()).WithDetails(details)
 }
 
 func spotifyMessage(e *spotify.Error, fallback string) string {

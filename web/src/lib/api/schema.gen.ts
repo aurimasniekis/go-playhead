@@ -655,7 +655,7 @@ export interface paths {
         put?: never;
         /**
          * Add tracks to the queue
-         * @description Queues tracks or episodes after the current item, in order. Spotify takes a moment to apply a command: call poll_playback afterwards to see the result.
+         * @description Queues tracks or episodes after the current item, in order, then reads the queue back to confirm each one (for up to about 2.5 s). Spotify accepts an add without queueing it when the device is idle or the track cannot play in the account's market, so success means every item was seen in the queue. Otherwise the call fails with queue_not_confirmed, and details.items gives each item's outcome and reason (no_active_device, device_restricted, other_device, not_playable, not_seen, unverified, spotify_error, not_sent). Check get_queue before retrying an item, so it is not queued twice. Fails with no_active_device when no device is active.
          */
         post: operations["add-to-queue"];
         delete?: never;
@@ -1542,6 +1542,8 @@ export interface components {
             /** @enum {string} */
             kind: "track" | "episode" | "local";
             name: string;
+            /** @description False when Spotify says the track cannot be played in the account's market; absent when Spotify does not say. */
+            playable?: boolean;
             /** @description Spotify URI; pass it to play, add_to_queue and the playlist tools. */
             uri: string;
         };
@@ -1595,6 +1597,8 @@ export interface components {
             /** @enum {string} */
             kind: "track" | "episode" | "local";
             name: string;
+            /** @description False when Spotify says the track cannot be played in the account's market; absent when Spotify does not say. */
+            playable?: boolean;
             /** @description Spotify URI; pass it to play, add_to_queue and the playlist tools. */
             uri: string;
         };
@@ -1842,6 +1846,27 @@ export interface components {
             device_id?: string;
             /** @description Tracks or episodes to queue, in order. */
             uris: string[];
+        };
+        QueueResult: {
+            items: components["schemas"]["QueuedItem"][];
+            /**
+             * @description Always queued: every item was seen in Spotify's queue. Anything less is an error (queue_not_confirmed).
+             * @enum {string}
+             */
+            status: "queued";
+        };
+        QueuedItem: {
+            /** @description True when the item was seen in Spotify's queue after the add. */
+            confirmed: boolean;
+            message?: string;
+            /**
+             * @description Why the item is not confirmed.
+             * @enum {string}
+             */
+            reason?: "no_active_device" | "device_restricted" | "other_device" | "not_playable" | "not_seen" | "unverified" | "spotify_error" | "not_sent";
+            /** @description The URI the queue shows when Spotify relinked the track to the version that plays in the account's market. */
+            seen_as?: string;
+            uri: string;
         };
         RangeOut: {
             /**
@@ -3391,12 +3416,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description No Content */
-            204: {
+            /** @description OK */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["QueueResult"];
+                };
             };
             /** @description Error */
             default: {

@@ -6,6 +6,7 @@ package player
 import (
 	"context"
 	"database/sql"
+	"log/slog"
 	"net/url"
 	"regexp"
 	"strings"
@@ -21,6 +22,11 @@ type Service struct {
 	Client *spotify.Client
 	// Nudge asks the tracker to look at the player again soon.
 	Nudge func()
+	// Log gets one player.queue line per add_to_queue call (nil: none).
+	Log *slog.Logger
+	// QueueChecks are the waits before each read of the queue that confirms
+	// an add (nil: DefaultQueueChecks).
+	QueueChecks []time.Duration
 }
 
 func (s *Service) nudge() {
@@ -110,6 +116,7 @@ type Item struct {
 	ImageURL    string `json:"image_url,omitempty"`
 	DurationMS  int64  `json:"duration_ms"`
 	Explicit    bool   `json:"explicit"`
+	Playable    *bool  `json:"playable,omitempty" doc:"False when Spotify says the track cannot be played in the account's market; absent when Spotify does not say."`
 }
 
 func image(imgs []spotify.Image) string {
@@ -130,7 +137,7 @@ func toItem(it *spotify.Item) *Item {
 	if it == nil || it.URI == "" {
 		return nil
 	}
-	out := &Item{URI: it.URI, Kind: "track", Name: it.Name, DurationMS: it.DurationMS, Explicit: it.Explicit, Artists: []Ref{}}
+	out := &Item{URI: it.URI, Kind: "track", Name: it.Name, DurationMS: it.DurationMS, Explicit: it.Explicit, Artists: []Ref{}, Playable: it.IsPlayable}
 	switch {
 	case it.Type == "episode":
 		out.Kind = "episode"
@@ -307,21 +314,6 @@ func (s *Service) SetOptions(ctx context.Context, o Options) error {
 func (s *Service) Transfer(ctx context.Context, deviceID string, play *bool) error {
 	defer s.nudge()
 	return s.Client.Transfer(ctx, deviceID, play)
-}
-
-// AddToQueue queues tracks or episodes, in order.
-func (s *Service) AddToQueue(ctx context.Context, uris []string, deviceID string) error {
-	list, err := itemURIs("uris", uris, 20)
-	if err != nil {
-		return err
-	}
-	defer s.nudge()
-	for _, u := range list {
-		if err := s.Client.AddToQueue(ctx, u, deviceID); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // ---------- search ----------

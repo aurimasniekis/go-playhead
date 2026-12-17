@@ -19,6 +19,26 @@ The full list, with permissions and descriptions, is the [MCP tool reference](..
 generated from the code (`playhead mcp tools` prints it), so it always matches the server. Spotify takes a moment to
 apply a playback command: the tools say so, and `poll_playback` asks Spotify for the result.
 
+`add_to_queue` checks its own result. Spotify answers a queue add with success once it has accepted the request,
+also when the device then drops it (an idle or sleeping device, a track that cannot play in the account's market). So
+PlayHead reads the queue back, three times at most within about 2.5 s, and the tool succeeds only when every item was
+seen there: `{"status": "queued", "items": [{"uri": …, "confirmed": true}]}`, with `seen_as` when Spotify relinked a
+track to the version that plays in the account's market. Otherwise it fails with `queue_not_confirmed` (or with
+Spotify's own error, such as `spotify_rate_limited`), and `details.items` gives each item's outcome and `reason`:
+
+| Reason | Meaning |
+|---|---|
+| `no_active_device` | No device is playing; start playback or transfer it to a device. |
+| `device_restricted` | The active device accepts no commands from apps. |
+| `other_device` | `device_id` named a device other than the one playing. |
+| `not_playable` | The track cannot play in the account's market; pick another version (search results carry `playable`). |
+| `not_seen` | Spotify accepted the add but the item did not show up: usually an idle device, sometimes only late. |
+| `unverified` | The queue could not be read to check (for example while Spotify rate limits PlayHead). |
+| `spotify_error`, `not_sent` | Spotify refused this add, or it was not sent because an earlier one failed. |
+
+An item that is not confirmed may still appear later: call `get_queue` before adding it again, so it is not queued
+twice. Spotify's queue shows only the next 20 items, so an add behind a long queue cannot be confirmed.
+
 An operation is browser-only when it must not be reachable by an agent: signing in and the second factor, sessions,
 tokens, users, connecting or disconnecting Spotify, uploading and deleting history imports, pausing the tracker,
 settings, and the OAuth consent. An assistant cannot create tokens, widen its own permissions or reach any of these.

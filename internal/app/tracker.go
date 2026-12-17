@@ -31,7 +31,7 @@ func wireTracker(a *App, s *Services) error {
 	s.Tracker = &tracker.Service{Store: st, Poller: p}
 	s.Plays = &plays.Service{Deps: s.Deps, MinPlay: c.MinPlay, MinListenedPercent: a.Cfg.Stats.MinListenedPercent}
 	s.SpotifyConn.OnChange = p.Nudge
-	s.Player = &player.Service{Deps: s.Deps, Client: s.Spotify, Nudge: p.Nudge}
+	s.Player = &player.Service{Deps: s.Deps, Client: s.Spotify, Nudge: p.Nudge, Log: a.Log}
 	h := &httpapi.Playback{Tracker: s.Tracker, Plays: s.Plays}
 	s.Stats = &stats.Service{Deps: s.Deps, MinPlay: c.MinPlay, MinListenedPercent: a.Cfg.Stats.MinListenedPercent}
 	s.registrars = append(s.registrars, h.Register, (&httpapi.Control{Svc: s.Player}).Register, (&httpapi.Stats{Svc: s.Stats}).Register)

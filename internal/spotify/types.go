@@ -58,6 +58,20 @@ type Item struct {
 	Show        *Show             `json:"show"`
 	Images      []Image           `json:"images"` // episodes
 	ExternalIDs map[string]string `json:"external_ids"`
+	// IsPlayable, LinkedFrom and Restrictions are sent only when the
+	// request names a market (market=from_token). LinkedFrom is the track
+	// that was asked for when Spotify relinked it to another one.
+	IsPlayable   *bool `json:"is_playable,omitempty"`
+	LinkedFrom   *Ref  `json:"linked_from,omitempty"`
+	Restrictions *struct {
+		Reason string `json:"reason"`
+	} `json:"restrictions,omitempty"`
+}
+
+// Ref is a bare reference to another Spotify object.
+type Ref struct {
+	ID  string `json:"id"`
+	URI string `json:"uri"`
 }
 
 // Device is a Spotify Connect device. ID can be empty for restricted devices.

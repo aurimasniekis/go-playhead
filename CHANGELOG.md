@@ -6,6 +6,33 @@ generated from Conventional Commits by the release workflow.
 
 ## [Unreleased]
 
+### Fixed
+
+- `add_to_queue` (MCP and `POST /api/v1/playback/queue`) no longer reports success for items Spotify accepted but
+  did not queue. Spotify answers a queue add with success once it has accepted the request, also when an idle device
+  or a track that cannot play in the account's market makes it drop the item; PlayHead used to pass that answer on.
+  It now reads the queue back (at most three reads within about 2.5 s) and succeeds only when every item is there.
+  Otherwise it fails with `queue_not_confirmed` and gives each item's outcome and reason in `details.items`
+  (`no_active_device`, `device_restricted`, `other_device`, `not_playable`, `not_seen`, `unverified`,
+  `spotify_error`, `not_sent`). A Spotify error part way through a list (a 429, say) keeps its code and now says which
+  items were sent before it. Relinked tracks count as queued, with the URI Spotify plays in `seen_as`.
+
+### Changed
+
+- `POST /api/v1/playback/queue` answers `200` with `{"status": "queued", "items": [...]}` instead of `204`; the input
+  is unchanged.
+- Search asks Spotify for results in the account's market (`market=from_token`): tracks are relinked to the version
+  that plays there, and a track or episode carries `playable: false` when Spotify says it cannot be played.
+
+### Added
+
+- Structured logs to trace playback commands: `spotify.call` for every Spotify Web API call (lane, method, path,
+  Spotify's status and reason, duration, and the `uri` and `device_id` it was given; never a token), at info for user
+  and agent actions and at debug for background calls unless they fail; `player.queue` for each queued item (confirmed
+  or not, the reason, `seen_as`); and `mcp.tool` for every MCP tool call (tool, operation, outcome, status, duration;
+  never the arguments).
+- `cmd/fakespotify` flags to reproduce dropped queue adds: `-drop-queue`, `-queue-lag` and `-market-remixes`.
+
 ## [0.1.3] - 2026-12-14
 
 ### Added

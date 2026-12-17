@@ -28,6 +28,12 @@ go run ./cmd/fakespotify -listen 127.0.0.1:9099
 `PREMIUM_REQUIRED`, as Spotify does without Premium. Add `-library 130` to like that many extra tracks by five artists
 and to fill the account with 59 playlists (one of 130 tracks), which is enough to try the filters on lists longer than one page of 50.
 
+Three flags reproduce queue adds that Spotify accepts without queueing anything, to see how `add_to_queue` reports
+them: `-drop-queue` answers every queue add with success and drops it, as Spotify does for an idle or sleeping device;
+`-queue-lag 2` shows queued items only from the third read of the queue on, as Spotify shows them late; and
+`-market-remixes` adds "Harbour Lights (Night Remix)" (`spotify:track:X01`), which cannot play in the account's
+market, and "Slow Tide (Club Remix)" (`spotify:track:X02`), which Spotify relinks to another version.
+
 ## 3. Create an administrator and start PlayHead
 
 These settings point PlayHead at the fake. They use a throwaway data directory and a plain-http loopback address, so
