@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -117,6 +118,12 @@ type Client struct {
 	// OnCall, when set, is told the lane and outcome (ok, error,
 	// rate_limited, held) of every call.
 	OnCall func(lane, outcome string)
+	// Log, when set, gets one line per Web API call: spotify.call with the
+	// lane, method, path, Spotify's status and reason, the duration, and the
+	// uri and device_id query parameters when the call has them. Never a
+	// token. Commands (anything but a GET) and
+	// failed calls log at info, successful reads at debug.
+	Log *slog.Logger
 
 	tokMu   sync.Mutex
 	access  string
@@ -297,6 +304,9 @@ func retryAfter(resp *http.Response) time.Duration {
 // or the empty and non-JSON bodies the player endpoints send) leaves out
 // untouched and reports found=false.
 func (c *Client) Do(ctx context.Context, lane Lane, method, path string, q url.Values, body, out any) (found bool, err error) {
+	start := time.Now()
+	status := 0
+	defer func() { c.logCall(ctx, lane, method, path, q, status, time.Since(start), err) }()
 	if err := c.admit(lane); err != nil {
 		if errors.Is(err, ErrBusy) {
 			c.report(lane, "held")
@@ -311,7 +321,7 @@ func (c *Client) Do(ctx context.Context, lane Lane, method, path string, q url.V
 			c.report(lane, "error")
 			return false, err
 		}
-		found, err = c.do(ctx, tok, method, path, q, body, out)
+		found, status, err = c.do(ctx, tok, method, path, q, body, out)
 		if attempt == 0 && IsStatus(err, http.StatusUnauthorized) {
 			continue // the access token was revoked early: refresh once
 		}
@@ -327,7 +337,69 @@ func (c *Client) Do(ctx context.Context, lane Lane, method, path string, q url.V
 	}
 }
 
-func (c *Client) do(ctx context.Context, tok, method, path string, q url.Values, body, out any) (bool, error) {
+func (c *Client) do(ctx context.Context, tok, method, path string, q url.Values, body, out any) (bool, int, error) {
+	found, err := c.send(ctx, tok, method, path, q, body, out)
+	var se *Error
+	switch {
+	case err == nil && found:
+		return true, http.StatusOK, nil
+	case err == nil:
+		return false, http.StatusNoContent, nil // or another 2xx without a usable body
+	case errors.As(err, &se):
+		return false, se.Status, err
+	}
+	return false, 0, err
+}
+
+// logCall writes the spotify.call line.
+func (c *Client) logCall(ctx context.Context, lane Lane, method, path string, q url.Values, status int, d time.Duration, err error) {
+	if c.Log == nil {
+		return
+	}
+	// Reads that work are routine (the tracker polls, the web UI reads):
+	// debug. Commands, and every failure, are info.
+	lvl := slog.LevelDebug
+	if method != http.MethodGet {
+		lvl = slog.LevelInfo
+	}
+	attrs := []any{"lane", lane.String(), "method", method, "path", path, "status", status, "duration_ms", d.Milliseconds()}
+	for _, k := range []string{"uri", "device_id", "market"} {
+		if v := q.Get(k); v != "" {
+			attrs = append(attrs, k, v)
+		}
+	}
+	if err != nil {
+		var se *Error
+		if errors.As(err, &se) {
+			attrs = append(attrs, "reason", se.Reason, "message", se.Message)
+		} else {
+			attrs = append(attrs, "err", errText(err))
+		}
+		if lvl < slog.LevelInfo && !errors.Is(err, ErrBusy) {
+			lvl = slog.LevelInfo
+		}
+	}
+	c.Log.Log(ctx, lvl, "spotify.call", attrs...)
+}
+
+// errText is err's text without the query of a failed request's URL: the
+// query of a search is what the user typed.
+func errText(err error) string {
+	var ue *url.Error
+	if !errors.As(err, &ue) {
+		return err.Error()
+	}
+	clean := *ue
+	if u, perr := url.Parse(ue.URL); perr == nil {
+		u.RawQuery, u.User = "", nil
+		clean.URL = u.String()
+	} else {
+		clean.URL = "(unparsable url)"
+	}
+	return clean.Error()
+}
+
+func (c *Client) send(ctx context.Context, tok, method, path string, q url.Values, body, out any) (bool, error) {
 	u := c.cfg.APIBaseURL + path
 	if len(q) > 0 {
 		u += "?" + q.Encode()

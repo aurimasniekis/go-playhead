@@ -220,6 +220,21 @@ func (c *Client) AddToQueue(ctx context.Context, uri, deviceID string) error {
 	return c.command(ctx, http.MethodPost, pathQueue, q, nil)
 }
 
+// Track returns one track as it plays in the connected account's market:
+// is_playable says whether it can be played there, and a relinked track
+// comes back with the URI of the version that plays and linked_from.
+func (c *Client) Track(ctx context.Context, id string) (*Item, error) {
+	var out Item
+	found, err := c.Do(ctx, LaneInteractive, http.MethodGet, pathTrack+url.PathEscape(id), url.Values{"market": {"from_token"}}, nil, &out)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, &Error{Status: http.StatusNotFound, Message: "the track was not found"}
+	}
+	return &out, nil
+}
+
 // RecentlyPlayed lists tracks played after a time (at most 50).
 func (c *Client) RecentlyPlayed(ctx context.Context, lane Lane, after time.Time, limit int) ([]PlayedItem, error) {
 	q := url.Values{"limit": {strconv.Itoa(limit)}}
@@ -243,6 +258,9 @@ func (c *Client) Search(ctx context.Context, query string, types []string, limit
 	q := page(min(limit, SearchMaxLimit), offset)
 	q.Set("q", query)
 	q.Set("type", strings.Join(types, ","))
+	// The account's market: Spotify then relinks tracks to the version
+	// that plays there and says is_playable for each.
+	q.Set("market", "from_token")
 	var out SearchResult
 	_, err := c.Do(ctx, LaneInteractive, http.MethodGet, pathSearch, q, nil, &out)
 	return &out, err

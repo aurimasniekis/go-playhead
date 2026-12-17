@@ -31,6 +31,9 @@ func main() {
 	listen := flag.String("listen", "127.0.0.1:9099", "address to listen on")
 	free := flag.Bool("free", false, "act as a free account: control commands answer PREMIUM_REQUIRED")
 	library := flag.Int("library", 0, "also like this many extra tracks by a few artists and fill the account with playlists, to try long lists")
+	dropQueue := flag.Bool("drop-queue", false, "accept queue adds without queueing anything, as Spotify does for an idle or sleeping device")
+	remixes := flag.Bool("market-remixes", false, "add a remix that cannot play in the account's market and one Spotify relinks to another version")
+	queueLag := flag.Int("queue-lag", 0, "show queued items only after this many reads of the queue, as Spotify shows them late")
 	flag.Parse()
 
 	f := spotifytest.New()
@@ -47,9 +50,14 @@ func main() {
 		tracks = append(tracks, spotifytest.Track(fmt.Sprintf("T%02d", i+1), t.name, t.dur.Milliseconds()))
 	}
 	f.AddTracks(tracks...)
+	if *remixes {
+		addMarketTracks(f)
+	}
 	f.SetDevices(spotifytest.DefaultDevice, spotify.Device{ID: "device-2", Name: "Phone", Type: "Smartphone", SupportsVolume: true})
 	f.Lock()
 	f.World().Free = *free
+	f.World().DropQueueAdds = *dropQueue
+	f.World().QueueLag = *queueLag
 	for _, i := range []int{1, 3, 5, 7} { // a few liked songs, newest first
 		f.World().Saved = append(f.World().Saved, tracks[i].URI)
 	}
@@ -107,4 +115,21 @@ func seedLibrary(f *spotifytest.Fake, n int) {
 		f.AddPlaylist(fmt.Sprintf("dm%02d", i), fmt.Sprintf("Daily Mix %02d", i), "Spotify", uris[i%n])
 	}
 	f.AddPlaylist("roadtrip", "Road Trip 2024", "Alice", uris[:min(5, n)]...)
+}
+
+// addMarketTracks adds two remixes for trying queue adds across markets:
+// "Harbour Lights (Night Remix)" cannot be played in the account's market
+// (Spotify accepts queueing it and drops it), and "Slow Tide (Club Remix)" is
+// relinked to another version, as Spotify does for a track licensed per market.
+func addMarketTracks(f *spotifytest.Fake) {
+	locked := spotifytest.Track("X01", "Harbour Lights (Night Remix)", 4*60_000)
+	no := false
+	locked.IsPlayable = &no
+	relinked := spotifytest.Track("X03", "Slow Tide (Club Remix)", 5*60_000)
+	relinked.LinkedFrom = &spotify.Ref{ID: "X02", URI: "spotify:track:X02"}
+	f.AddTracks(locked, relinked)
+	f.Handle("GET /tracks/X01", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"X01","uri":"spotify:track:X01","type":"track","name":"Harbour Lights (Night Remix)","is_playable":false,"restrictions":{"reason":"market"}}`))
+	})
 }

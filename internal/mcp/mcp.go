@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -125,6 +126,9 @@ type Options struct {
 	// the 401 answer so clients can find the authorization server ("" when
 	// OAuth is off).
 	ResourceMetadataURL string
+	// Log, when set, gets one mcp.tool line per tool call: the tool name,
+	// the outcome, the API status and the duration (never the arguments).
+	Log *slog.Logger
 }
 
 // Server builds MCP servers for the API.
@@ -382,9 +386,15 @@ func errResult(code, msg string, extra map[string]any) *sdk.CallToolResult {
 
 func (s *Server) call(ctx context.Context, t *tool, token string, raw json.RawMessage) *sdk.CallToolResult {
 	outcome := "ok"
+	status := 0
+	start := time.Now()
 	defer func() {
 		if s.o.Metrics != nil {
 			s.o.Metrics.MCPCalls.WithLabelValues(t.def.Name, outcome).Inc()
+		}
+		if s.o.Log != nil {
+			s.o.Log.InfoContext(ctx, "mcp.tool", "tool", t.def.Name, "operation", t.op.ID, "outcome", outcome, "status", status,
+				"duration_ms", time.Since(start).Milliseconds())
 		}
 	}()
 	if ok, wait := s.limiter.Allow("t:" + tokenKey(token)); !ok {
@@ -433,7 +443,9 @@ func (s *Server) call(ctx context.Context, t *tool, token string, raw json.RawMe
 		}
 		body, _ = json.Marshal(b)
 	}
-	status, resp, err := s.dispatch.Do(ctx, t.op.Method, path, q, body, hdr)
+	var resp []byte
+	var err error
+	status, resp, err = s.dispatch.Do(ctx, t.op.Method, path, q, body, hdr)
 	if err != nil {
 		outcome = "error"
 		return errResult("unavailable", err.Error(), nil)

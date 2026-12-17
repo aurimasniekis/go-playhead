@@ -63,7 +63,7 @@ func TestControlPlaybackOverHTTP(t *testing.T) {
 		t.Fatalf("queue %+v", queue)
 	}
 
-	c.MustDo(http.MethodPost, "/playback/queue", map[string]any{"uris": []string{"spotify:track:C"}}, http.StatusNoContent, nil)
+	c.MustDo(http.MethodPost, "/playback/queue", map[string]any{"uris": []string{"spotify:track:C"}}, http.StatusOK, nil)
 	c.MustDo(http.MethodPost, "/playback/seek", map[string]any{"position_ms": 30000}, http.StatusNoContent, nil)
 	c.MustDo(http.MethodPost, "/playback/options", map[string]any{"volume_percent": 25, "shuffle": true, "repeat": "context"}, http.StatusNoContent, nil)
 	c.MustDo(http.MethodPost, "/playback/pause", map[string]any{}, http.StatusNoContent, nil)

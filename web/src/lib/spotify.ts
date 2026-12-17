@@ -64,6 +64,9 @@ const HINTS: Record<string, string> = {
   spotify_rate_limited: 'Spotify is limiting requests. Wait a moment and try again.',
 }
 
+/** Shown instead of the server's text for an add that Spotify accepted but did not queue (that text is written for agents). */
+const QUEUE_NOT_CONFIRMED = 'Spotify did not add it to the queue. Check that a device is playing, then try again.'
+
 /** spotifyHint is a short next step for a stable Spotify error code, or undefined. */
 export function spotifyHint(e: unknown): string | undefined {
   return e instanceof ApiError ? HINTS[e.code] : undefined
@@ -72,6 +75,7 @@ export function spotifyHint(e: unknown): string | undefined {
 /** commandError is the message for a failed player command: the server's text plus a hint when one applies. */
 export function commandError(e: unknown): string {
   if (!(e instanceof ApiError)) return 'Something went wrong. Try again.'
+  if (e.code === 'queue_not_confirmed') return QUEUE_NOT_CONFIRMED
   const hint = HINTS[e.code]
   if (!hint) return e.message
   return e.message.includes(hint) ? e.message : `${e.message} ${hint}`

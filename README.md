@@ -109,6 +109,11 @@ Not verified:
 - **Sign-in from a real MCP client (Claude, Cursor) has not been run.** The OAuth flow is tested end to end with a
   hand-written client, in the test suite and in a browser.
 - The installed PWA on iOS has not been tried on a device.
+- **The queue check of `add_to_queue` is tested against the fake only.** How late the real Spotify shows a queued item,
+  and which drops it reports through `is_playable`, is taken from its documentation; the waits (about 2.5 s in all)
+  may need tuning. Two assumptions are untested against it: that Spotify's queue lists only the next 20 items (an add
+  behind a longer queue is reported as `accepted_unverified`, not confirmed), and that a track relinked to another
+  version carries `linked_from` in the queue (without it PlayHead falls back to a track lookup).
 
 By design or by Spotify's limits:
 
