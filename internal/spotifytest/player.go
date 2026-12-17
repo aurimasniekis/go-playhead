@@ -229,7 +229,8 @@ func (f *Fake) serveWorld(w http.ResponseWriter, r *http.Request, path string) b
 		} else {
 			f.w.hidden = 0
 		}
-		for _, it := range shown {
+		// Spotify lists only the next 20 items.
+		for _, it := range shown[:min(len(shown), 20)] {
 			out.Queue = append(out.Queue, *it)
 		}
 		writeJSON(w, http.StatusOK, out)

@@ -21,8 +21,8 @@ apply a playback command: the tools say so, and `poll_playback` asks Spotify for
 
 `add_to_queue` checks its own result. Spotify answers a queue add with success once it has accepted the request,
 also when the device then drops it (an idle or sleeping device, a track that cannot play in the account's market). So
-PlayHead reads the queue back, three times at most within about 2.5 s, and the tool succeeds only when every item was
-seen there: `{"status": "queued", "items": [{"uri": …, "confirmed": true}]}`, with `seen_as` when Spotify relinked a
+PlayHead reads the queue back, three times at most within about 2.5 s, and the tool reports `queued` only when
+every item was seen there: `{"status": "queued", "items": [{"uri": …, "confirmed": true}]}`, with `seen_as` when Spotify relinked a
 track to the version that plays in the account's market. Otherwise it fails with `queue_not_confirmed` (or with
 Spotify's own error, such as `spotify_rate_limited`), and `details.items` gives each item's outcome and `reason`:
 
@@ -33,11 +33,17 @@ Spotify's own error, such as `spotify_rate_limited`), and `details.items` gives 
 | `other_device` | `device_id` named a device other than the one playing. |
 | `not_playable` | The track cannot play in the account's market; pick another version (search results carry `playable`). |
 | `not_seen` | Spotify accepted the add but the item did not show up: usually an idle device, sometimes only late. |
+| `beyond_window` | Not an error: see below. The queue is longer than the 20 items Spotify shows, so the item cannot be seen. |
 | `unverified` | The queue could not be read to check (for example while Spotify rate limits PlayHead). |
 | `spotify_error`, `not_sent` | Spotify refused this add, or it was not sent because an earlier one failed. |
 
 An item that is not confirmed may still appear later: call `get_queue` before adding it again, so it is not queued
-twice. Spotify's queue shows only the next 20 items, so an add behind a long queue cannot be confirmed.
+twice.
+
+Spotify's queue shows only the next 20 items, so an add behind a longer queue cannot be seen. When that is all there
+is (the device is active and the track can play) the call succeeds with `"status": "accepted_unverified"`: the items
+come back with `"confirmed": false` and `"reason": "beyond_window"`. They are probably queued; **do not add them
+again**. The window is compared with the last items left out, because adding to a full window pushes them out.
 
 An operation is browser-only when it must not be reachable by an agent: signing in and the second factor, sessions,
 tokens, users, connecting or disconnecting Spotify, uploading and deleting history imports, pausing the tracker,

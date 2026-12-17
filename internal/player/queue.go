@@ -17,6 +17,16 @@ import (
 // about 2.5 s are enough without calling it in a loop.
 var DefaultQueueChecks = []time.Duration{250 * time.Millisecond, 750 * time.Millisecond, 1500 * time.Millisecond}
 
+// QueueWindow is how many items Spotify's queue endpoint lists: the next 20.
+// An item added behind a longer queue cannot be seen.
+const QueueWindow = 20
+
+// Status of an add that was not an error.
+const (
+	StatusQueued             = "queued"
+	StatusAcceptedUnverified = "accepted_unverified"
+)
+
 // maxPlayableLookups bounds the track lookups that explain an unconfirmed add.
 const maxPlayableLookups = 10
 
@@ -27,6 +37,7 @@ const (
 	ReasonOtherDevice      = "other_device"
 	ReasonNotPlayable      = "not_playable"
 	ReasonNotSeen          = "not_seen"
+	ReasonBeyondWindow     = "beyond_window"
 	ReasonUnverified       = "unverified"
 	ReasonSpotifyError     = "spotify_error"
 	ReasonNotSent          = "not_sent"
@@ -37,13 +48,13 @@ type QueuedItem struct {
 	URI       string `json:"uri"`
 	Confirmed bool   `json:"confirmed" doc:"True when the item was seen in Spotify's queue after the add."`
 	SeenAs    string `json:"seen_as,omitempty" doc:"The URI the queue shows when Spotify relinked the track to the version that plays in the account's market."`
-	Reason    string `json:"reason,omitempty" enum:"no_active_device,device_restricted,other_device,not_playable,not_seen,unverified,spotify_error,not_sent" doc:"Why the item is not confirmed."`
+	Reason    string `json:"reason,omitempty" enum:"no_active_device,device_restricted,other_device,not_playable,not_seen,beyond_window,unverified,spotify_error,not_sent" doc:"Why the item is not confirmed. beyond_window: the queue is longer than the 20 items Spotify shows, nothing is wrong with the device or the track, and the item is probably queued but cannot be seen."`
 	Message   string `json:"message,omitempty"`
 }
 
-// QueueResult is a successful add: every item was seen in the queue.
+// QueueResult is an add that was not shown to be dropped.
 type QueueResult struct {
-	Status string       `json:"status" enum:"queued" doc:"Always queued: every item was seen in Spotify's queue. Anything less is an error (queue_not_confirmed)."`
+	Status string       `json:"status" enum:"queued,accepted_unverified" doc:"queued: every item was seen in Spotify's queue. accepted_unverified: Spotify accepted the add and nothing is wrong, but the queue is longer than the 20 items it shows, so the items (confirmed: false, reason beyond_window) cannot be seen; do not add them again. An add that is shown to be dropped is an error (queue_not_confirmed)."`
 	Items  []QueuedItem `json:"items"`
 }
 
@@ -120,12 +131,17 @@ func (s *Service) AddToQueue(ctx context.Context, uris []string, deviceID string
 	for _, it := range items {
 		s.logItem(ctx, it, deviceID)
 	}
+	status := StatusQueued
 	for _, it := range items {
-		if !it.Confirmed {
+		switch {
+		case it.Confirmed:
+		case it.Reason == ReasonBeyondWindow:
+			status = StatusAcceptedUnverified
+		default:
 			return nil, &NotQueuedError{Items: items, Cause: cause}
 		}
 	}
-	return &QueueResult{Status: "queued", Items: items}, nil
+	return &QueueResult{Status: status, Items: items}, nil
 }
 
 func (s *Service) logItem(ctx context.Context, it QueuedItem, deviceID string) {
@@ -141,7 +157,9 @@ func (s *Service) logItem(ctx context.Context, it QueuedItem, deviceID string) {
 	}
 	lvl := slog.LevelInfo
 	if !it.Confirmed {
-		lvl = slog.LevelWarn
+		if it.Reason != ReasonBeyondWindow {
+			lvl = slog.LevelWarn
+		}
 		attrs = append(attrs, "reason", it.Reason)
 	}
 	s.Log.Log(ctx, lvl, "player.queue", attrs...)
@@ -154,7 +172,29 @@ type queueCounts struct {
 	seenAs map[string]string
 }
 
-func countQueue(q *spotify.Queue, before *spotify.Queue) queueCounts {
+// windowTrim is how many positions at the end of both reads to ignore when
+// the adds are checked: when the queue fills Spotify's window of 20 in both,
+// the items added push the last len(sent) items out of the window, so the tail
+// of the two reads is not comparable (an item of the same URI that left the
+// window would read as "not added", one that came into it as "added").
+func windowTrim(before, after *spotify.Queue, sent int) int {
+	if len(before.Queue) >= QueueWindow && len(after.Queue) >= QueueWindow {
+		return sent
+	}
+	return 0
+}
+
+// beyondWindow tells whether an item that is missing from the queue may
+// simply lie behind the 20 items Spotify shows: the window is full and the
+// queue before the add plus the items added no longer fits in it.
+func beyondWindow(before, after *spotify.Queue, sent int) bool {
+	return len(after.Queue) >= QueueWindow && len(before.Queue)+sent > QueueWindow
+}
+
+// countQueue counts a queue read without its last trim entries. An item that
+// started playing since the read named by before has left the queue: it is
+// counted too (before nil: not).
+func countQueue(q *spotify.Queue, before *spotify.Queue, trim int) queueCounts {
 	c := queueCounts{n: map[string]int{}, seenAs: map[string]string{}}
 	add := func(it *spotify.Item) {
 		if it == nil || it.URI == "" {
@@ -166,24 +206,52 @@ func countQueue(q *spotify.Queue, before *spotify.Queue) queueCounts {
 			c.seenAs[it.LinkedFrom.URI] = it.URI
 		}
 	}
-	for i := range q.Queue {
+	for i := range q.Queue[:max(0, len(q.Queue)-trim)] {
 		add(&q.Queue[i])
 	}
-	// An item that started playing since the first read has left the queue.
 	if before != nil && q.CurrentlyPlaying != nil && (before.CurrentlyPlaying == nil || before.CurrentlyPlaying.URI != q.CurrentlyPlaying.URI) {
 		add(q.CurrentlyPlaying)
 	}
 	return c
 }
 
+// satisfied tells whether every sent URI gained as many entries as were sent.
+func satisfied(want map[string]int, base, after queueCounts) bool {
+	for u, n := range want {
+		if after.n[u]-base.n[u] < n {
+			return false
+		}
+	}
+	return true
+}
+
+// match marks the sent items that the queue gained, in order, and returns the
+// positions of those it did not.
+func match(sent []string, base, after queueCounts) (items []QueuedItem, missing []int) {
+	items = make([]QueuedItem, len(sent))
+	left := map[string]int{}
+	for _, u := range sent {
+		left[u] = after.n[u] - base.n[u]
+	}
+	for i, u := range sent {
+		items[i].URI = u
+		if left[u] > 0 {
+			left[u]--
+			items[i].Confirmed = true
+			items[i].SeenAs = after.seenAs[u]
+			continue
+		}
+		missing = append(missing, i)
+	}
+	return items, missing
+}
+
 // confirm reads the queue until every sent item shows up (at most
 // len(QueueChecks) reads), then explains the items that did not.
 func (s *Service) confirm(ctx context.Context, sent []string, before *spotify.Queue, deviceID string) []QueuedItem {
-	items := make([]QueuedItem, len(sent))
 	if len(sent) == 0 {
-		return items
+		return []QueuedItem{}
 	}
-	base := countQueue(before, nil)
 	want := map[string]int{}
 	for _, u := range sent {
 		want[u]++
@@ -192,7 +260,8 @@ func (s *Service) confirm(ctx context.Context, sent []string, before *spotify.Qu
 	if checks == nil {
 		checks = DefaultQueueChecks
 	}
-	var after *queueCounts
+	var base, after queueCounts
+	var last *spotify.Queue
 	var readErr error
 	for _, wait := range checks {
 		if err := sleep(ctx, wait); err != nil {
@@ -207,59 +276,53 @@ func (s *Service) confirm(ctx context.Context, sent []string, before *spotify.Qu
 			}
 			continue
 		}
-		c := countQueue(q, before)
-		after, readErr = &c, nil
-		done := true
-		for u, n := range want {
-			done = done && c.n[u]-base.n[u] >= n
-		}
-		if done {
+		trim := windowTrim(before, q, len(sent))
+		base, after, last, readErr = countQueue(before, nil, trim), countQueue(q, before, trim), q, nil
+		if satisfied(want, base, after) {
 			break
 		}
 	}
-	// Mark the occurrences seen, in order.
-	left := map[string]int{}
-	if after != nil {
-		for u := range want {
-			left[u] = after.n[u] - base.n[u]
-		}
-	}
-	var missing []int
-	for i, u := range sent {
-		items[i].URI = u
-		if left[u] > 0 {
-			left[u]--
-			items[i].Confirmed = true
-			items[i].SeenAs = after.seenAs[u]
-			continue
-		}
-		missing = append(missing, i)
-	}
-	if len(missing) == 0 {
-		return items
-	}
-	if after == nil {
+	if last == nil {
+		items, _ := match(sent, queueCounts{n: map[string]int{}}, queueCounts{n: map[string]int{}})
 		msg := "Spotify accepted the add, but PlayHead could not read the queue to confirm it"
 		if readErr != nil {
 			msg += " (" + readErr.Error() + ")"
 		}
 		msg += "; check get_queue before adding it again, so it is not queued twice"
-		for _, i := range missing {
+		for i := range items {
 			items[i].Reason, items[i].Message = ReasonUnverified, msg
 		}
 		return items
 	}
-	s.explain(ctx, items, missing, deviceID)
+	items, missing := match(sent, base, after)
+	if len(missing) > 0 {
+		s.explain(ctx, items, missing, deviceID, base, after, beyondWindow(before, last, len(sent)))
+	}
 	return items
 }
 
 // explain sets the reason for the items that did not show up in the queue:
 // the track cannot play in the account's market, or the device is the
 // problem, or Spotify dropped it without saying why.
-func (s *Service) explain(ctx context.Context, items []QueuedItem, missing []int, deviceID string) {
+//
+// When the queue is longer than the 20 items Spotify shows and nothing is
+// wrong with the device or the track, the item is not "not seen" but
+// beyond_window: probably queued, behind the window.
+func (s *Service) explain(ctx context.Context, items []QueuedItem, missing []int, deviceID string, base, after queueCounts, beyond bool) {
 	reason, msg := ReasonNotSeen, "Spotify accepted the add, but the item did not appear in the queue within a few seconds. "+
-		"Spotify drops adds to a device that is idle or asleep without an error; it can also show an item late, and its queue lists only the next 20 items. "+
+		"Spotify drops adds to a device that is idle or asleep without an error; it can also show an item late. "+
 		"Check get_queue (and list_devices) before adding it again, so it is not queued twice"
+	if beyond {
+		reason, msg = ReasonBeyondWindow, "Spotify accepted the add and nothing is wrong with the device or the track, but its queue shows only the next "+
+			"20 items and this one lies behind them, so it cannot be seen. It is probably queued: do not add it again"
+	}
+	// used counts the entries of the queue that confirmed items account for.
+	used := map[string]int{}
+	for _, it := range items {
+		if it.Confirmed {
+			used[it.URI]++
+		}
+	}
 	if pb, err := s.Client.Player(ctx, spotify.LaneInteractive); err == nil {
 		switch {
 		case pb == nil || pb.Device == nil:
@@ -281,7 +344,17 @@ func (s *Service) explain(ctx context.Context, items []QueuedItem, missing []int
 		}
 		looked++
 		t, err := s.Client.Track(ctx, id)
-		if err != nil || t.IsPlayable == nil || *t.IsPlayable {
+		if err != nil {
+			continue
+		}
+		// Spotify relinked the track and the queue does not say so
+		// (no linked_from): the version that plays is in the queue.
+		if t.URI != "" && t.URI != items[i].URI && after.n[t.URI]-base.n[t.URI]-used[t.URI] > 0 {
+			used[t.URI]++
+			items[i].Confirmed, items[i].SeenAs, items[i].Reason, items[i].Message = true, t.URI, "", ""
+			continue
+		}
+		if t.IsPlayable == nil || *t.IsPlayable {
 			continue
 		}
 		why := "it is not available"

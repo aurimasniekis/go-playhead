@@ -121,8 +121,8 @@ type Client struct {
 	// Log, when set, gets one line per Web API call: spotify.call with the
 	// lane, method, path, Spotify's status and reason, the duration, and the
 	// uri and device_id query parameters when the call has them. Never a
-	// token. Interactive calls (user and agent actions) log at info, the
-	// rest at debug unless they fail.
+	// token. Commands (anything but a GET) and
+	// failed calls log at info, successful reads at debug.
 	Log *slog.Logger
 
 	tokMu   sync.Mutex
@@ -356,8 +356,10 @@ func (c *Client) logCall(ctx context.Context, lane Lane, method, path string, q 
 	if c.Log == nil {
 		return
 	}
+	// Reads that work are routine (the tracker polls, the web UI reads):
+	// debug. Commands, and every failure, are info.
 	lvl := slog.LevelDebug
-	if lane == LaneInteractive {
+	if method != http.MethodGet {
 		lvl = slog.LevelInfo
 	}
 	attrs := []any{"lane", lane.String(), "method", method, "path", path, "status", status, "duration_ms", d.Milliseconds()}
@@ -371,13 +373,30 @@ func (c *Client) logCall(ctx context.Context, lane Lane, method, path string, q 
 		if errors.As(err, &se) {
 			attrs = append(attrs, "reason", se.Reason, "message", se.Message)
 		} else {
-			attrs = append(attrs, "err", err.Error())
+			attrs = append(attrs, "err", errText(err))
 		}
 		if lvl < slog.LevelInfo && !errors.Is(err, ErrBusy) {
 			lvl = slog.LevelInfo
 		}
 	}
 	c.Log.Log(ctx, lvl, "spotify.call", attrs...)
+}
+
+// errText is err's text without the query of a failed request's URL: the
+// query of a search is what the user typed.
+func errText(err error) string {
+	var ue *url.Error
+	if !errors.As(err, &ue) {
+		return err.Error()
+	}
+	clean := *ue
+	if u, perr := url.Parse(ue.URL); perr == nil {
+		u.RawQuery, u.User = "", nil
+		clean.URL = u.String()
+	} else {
+		clean.URL = "(unparsable url)"
+	}
+	return clean.Error()
 }
 
 func (c *Client) send(ctx context.Context, tok, method, path string, q url.Values, body, out any) (bool, error) {

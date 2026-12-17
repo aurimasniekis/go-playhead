@@ -54,4 +54,9 @@ describe('error hints', () => {
     expect(commandError(new ApiError(500, 'internal', 'Boom.'))).toBe('Boom.')
     expect(commandError(new Error('x'))).toBe('Something went wrong. Try again.')
   })
+  it('keeps the agent-oriented text of queue_not_confirmed out of the UI', () => {
+    const msg = commandError(new ApiError(409, 'queue_not_confirmed', '1 of 1 items are not confirmed: check get_queue before adding it again'))
+    expect(msg).toMatch(/did not add it to the queue/i)
+    expect(msg).not.toMatch(/get_queue|list_devices/)
+  })
 })

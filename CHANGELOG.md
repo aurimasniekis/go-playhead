@@ -11,24 +11,28 @@ generated from Conventional Commits by the release workflow.
 - `add_to_queue` (MCP and `POST /api/v1/playback/queue`) no longer reports success for items Spotify accepted but
   did not queue. Spotify answers a queue add with success once it has accepted the request, also when an idle device
   or a track that cannot play in the account's market makes it drop the item; PlayHead used to pass that answer on.
-  It now reads the queue back (at most three reads within about 2.5 s) and succeeds only when every item is there.
-  Otherwise it fails with `queue_not_confirmed` and gives each item's outcome and reason in `details.items`
+  It now reads the queue back (at most three reads within about 2.5 s) and reports `queued` only when every item is
+  there. Otherwise it fails with `queue_not_confirmed` and gives each item's outcome and reason in `details.items`
   (`no_active_device`, `device_restricted`, `other_device`, `not_playable`, `not_seen`, `unverified`,
-  `spotify_error`, `not_sent`). A Spotify error part way through a list (a 429, say) keeps its code and now says which
+  `spotify_error`, `not_sent`). Spotify's queue shows only the next 20 items: when it is that long and nothing is
+  wrong with the device or the track, the call succeeds with `status: "accepted_unverified"` and each item
+  `confirmed: false`, reason `beyond_window`; agents are told not to add those again. A full window is compared
+  without its last items, which adding pushes out. A Spotify error part way through a list (a 429, say) keeps its code and now says which
   items were sent before it. Relinked tracks count as queued, with the URI Spotify plays in `seen_as`.
 
 ### Changed
 
-- `POST /api/v1/playback/queue` answers `200` with `{"status": "queued", "items": [...]}` instead of `204`; the input
-  is unchanged.
+- `POST /api/v1/playback/queue` answers `200` with `{"status": "queued" | "accepted_unverified", "items": [...]}`
+  instead of `204`; the input is unchanged. The web UI shows a short message when an add is not confirmed.
 - Search asks Spotify for results in the account's market (`market=from_token`): tracks are relinked to the version
   that plays there, and a track or episode carries `playable: false` when Spotify says it cannot be played.
 
 ### Added
 
 - Structured logs to trace playback commands: `spotify.call` for every Spotify Web API call (lane, method, path,
-  Spotify's status and reason, duration, and the `uri` and `device_id` it was given; never a token), at info for user
-  and agent actions and at debug for background calls unless they fail; `player.queue` for each queued item (confirmed
+  Spotify's status and reason, duration, and the `uri` and `device_id` it was given; never a token), at info for
+  commands and failed calls and at debug for reads that work (a failed request's text never includes the URL's
+  query, which holds what was searched for); `player.queue` for each queued item (confirmed
   or not, the reason, `seen_as`); and `mcp.tool` for every MCP tool call (tool, operation, outcome, status, duration;
   never the arguments).
 - `cmd/fakespotify` flags to reproduce dropped queue adds: `-drop-queue`, `-queue-lag` and `-market-remixes`.

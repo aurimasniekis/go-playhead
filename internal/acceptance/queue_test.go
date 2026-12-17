@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -232,6 +233,126 @@ func TestAgentQueueResultIsHonest(t *testing.T) {
 	}
 	if !res.IsError || !strings.Contains(toolText(res), "queue_not_confirmed") || !strings.Contains(toolText(res), "not_seen") {
 		t.Fatalf("a dropped add was reported as %v: %s", res.IsError, toolText(res))
+	}
+}
+
+// longQueue fills the fake's queue with n tracks; the fake lists the first 20, as Spotify does.
+func longQueue(fake *spotifytest.Fake, n int) {
+	fake.Lock()
+	defer fake.Unlock()
+	for i := 0; i < n; i++ {
+		fake.World().Queue = append(fake.World().Queue, spotifytest.Track(fmt.Sprintf("Q%02d", i), "Queued", 180_000))
+	}
+}
+
+func TestQueueReadIsCappedLikeSpotify(t *testing.T) {
+	e, fake := queueEnv(t)
+	longQueue(fake, 30)
+	var out struct {
+		Next []json.RawMessage `json:"next"`
+	}
+	e.Admin.MustDo(http.MethodGet, "/playback/queue", nil, http.StatusOK, &out)
+	if len(out.Next) != 20 {
+		t.Fatalf("the queue lists %d items", len(out.Next))
+	}
+}
+
+// An add behind a queue longer than Spotify's window of 20 cannot be seen.
+// With nothing wrong with the device or the track it is not an error and not
+// a claim: accepted_unverified, and the agent is told not to add it again.
+func TestQueueAddBehindLongQueue(t *testing.T) {
+	t.Run("accepted but not verifiable", func(t *testing.T) {
+		e, fake := queueEnv(t)
+		longQueue(fake, 25)
+		cs := mcpSession(t, e, e.CreateToken("agent", false, auth.PermPlaybackRead, auth.PermPlaybackControl))
+		var out struct {
+			Status string       `json:"status"`
+			Items  []queuedJSON `json:"items"`
+		}
+		callTool(t, cs, "add_to_queue", map[string]any{"body": map[string]any{"uris": []string{"spotify:track:B"}}}, &out)
+		if out.Status != "accepted_unverified" || len(out.Items) != 1 || out.Items[0].Confirmed || out.Items[0].Reason != "beyond_window" ||
+			!strings.Contains(out.Items[0].Message, "do not add it again") {
+			t.Fatalf("result %+v", out)
+		}
+		if n := fake.Calls("GET /me/player/queue"); n != 4 {
+			t.Fatalf("queue read %d times", n)
+		}
+		tools, err := cs.ListTools(context.Background(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tool := range tools.Tools {
+			if tool.Name == "add_to_queue" && !strings.Contains(tool.Description, "do NOT add an accepted_unverified item again") {
+				t.Fatalf("description %q", tool.Description)
+			}
+		}
+	})
+	t.Run("a device that is gone is still an error", func(t *testing.T) {
+		e, fake := queueEnv(t)
+		longQueue(fake, 25)
+		fake.Handle("GET /me/player", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+		out := queueError(t, addToQueue(t, e, "spotify:track:B"), http.StatusConflict, "queue_not_confirmed")
+		if it := out.Error.Details.Items; len(it) != 1 || it[0].Reason != "no_active_device" {
+			t.Fatalf("items %+v", it)
+		}
+	})
+	t.Run("a track that cannot play is still an error", func(t *testing.T) {
+		e, fake := queueEnv(t)
+		longQueue(fake, 25)
+		fake.Handle("GET /tracks/U", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"U","uri":"spotify:track:U","type":"track","name":"Remix","is_playable":false,"restrictions":{"reason":"market"}}`))
+		})
+		out := queueError(t, addToQueue(t, e, "spotify:track:B", "spotify:track:U"), http.StatusConflict, "queue_not_confirmed")
+		it := out.Error.Details.Items
+		if len(it) != 2 || it[0].Reason != "beyond_window" || it[1].Reason != "not_playable" {
+			t.Fatalf("items %+v", it)
+		}
+	})
+}
+
+// The item that was added starts playing before the queue is read (the queue
+// was empty), so it has left the queue: the playing item confirms it.
+func TestQueueAddedItemStartsPlaying(t *testing.T) {
+	e, fake := queueEnv(t)
+	fake.Handle("POST /me/player/queue", func(w http.ResponseWriter, _ *http.Request) {
+		fake.Lock()
+		defer fake.Unlock()
+		zero := int64(0)
+		fake.Playback.Item, fake.Playback.ProgressMS = spotifytest.Track("B", "Song B", 180_000), &zero
+		w.WriteHeader(http.StatusNoContent)
+	})
+	var out struct {
+		Status string       `json:"status"`
+		Items  []queuedJSON `json:"items"`
+	}
+	e.Admin.MustDo(http.MethodPost, "/playback/queue", map[string]any{"uris": []string{"spotify:track:B"}}, http.StatusOK, &out)
+	if out.Status != "queued" || len(out.Items) != 1 || !out.Items[0].Confirmed {
+		t.Fatalf("result %+v", out)
+	}
+}
+
+// Spotify relinked the track and the queue entry does not say what it was
+// linked from: the track lookup shows which version plays, and it is queued.
+func TestQueueRelinkedWithoutLinkedFrom(t *testing.T) {
+	e, fake := queueEnv(t)
+	fake.Handle("POST /me/player/queue", func(w http.ResponseWriter, _ *http.Request) {
+		fake.Lock()
+		defer fake.Unlock()
+		fake.World().Queue = append(fake.World().Queue, spotifytest.Track("R2", "Remix (relinked)", 200_000))
+		w.WriteHeader(http.StatusNoContent)
+	})
+	fake.Handle("GET /tracks/R1", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"R2","uri":"spotify:track:R2","type":"track","name":"Remix (relinked)","is_playable":true}`))
+	})
+	var out struct {
+		Status string       `json:"status"`
+		Items  []queuedJSON `json:"items"`
+	}
+	e.Admin.MustDo(http.MethodPost, "/playback/queue", map[string]any{"uris": []string{"spotify:track:R1"}}, http.StatusOK, &out)
+	if out.Status != "queued" || len(out.Items) != 1 || !out.Items[0].Confirmed || out.Items[0].SeenAs != "spotify:track:R2" || out.Items[0].Reason != "" {
+		t.Fatalf("result %+v", out)
 	}
 }
 

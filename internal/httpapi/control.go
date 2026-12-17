@@ -203,10 +203,12 @@ func (h *Control) Register(a *api.API) {
 	api.Register(a, api.Op{ID: "add-to-queue", Method: http.MethodPost, Path: "/playback/queue", Summary: "Add tracks to the queue",
 		Description: "Queues tracks or episodes after the current item, in order, then reads the queue back to confirm each one " +
 			"(for up to about 2.5 s). Spotify accepts an add without queueing it when the device is idle or the track cannot play " +
-			"in the account's market, so success means every item was seen in the queue. Otherwise the call fails with " +
+			"in the account's market, so status queued means every item was seen in the queue. Otherwise the call fails with " +
 			"queue_not_confirmed, and details.items gives each item's outcome and reason (no_active_device, device_restricted, " +
-			"other_device, not_playable, not_seen, unverified, spotify_error, not_sent). Check get_queue before retrying an item, " +
-			"so it is not queued twice. Fails with no_active_device when no device is active.",
+			"other_device, not_playable, not_seen, unverified, spotify_error, not_sent). Check get_queue before retrying such an item, " +
+			"so it is not queued twice. Spotify's queue shows only the next 20 items: when the queue is longer and nothing is wrong " +
+			"with the device or the track, the call succeeds with status accepted_unverified and the items confirmed false with reason " +
+			"beyond_window. They are probably queued: do NOT add an accepted_unverified item again. Fails with no_active_device when no device is active.",
 		Tags: pb, Permission: auth.PermPlaybackControl, MCP: api.MCPWrite},
 		func(ctx context.Context, in *queueIn) (*struct{ Body *player.QueueResult }, error) {
 			return body(h.Svc.AddToQueue(ctx, in.Body.URIs, in.Body.DeviceID))
