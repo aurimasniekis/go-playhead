@@ -102,7 +102,16 @@ describe('play next errors', () => {
     expect(msg).not.toMatch(/clear_queue|get_queue/)
   })
   it('words a track that is refused before anything is changed', () => {
-    expect(playNextError(new ApiError(409, 'conflict', 'spotify:track:U cannot be played ...'))).toMatch(/nothing was changed/)
+    expect(playNextError(new ApiError(409, 'not_playable', 'spotify:track:U cannot be played ...'))).toMatch(/market.*nothing was changed/)
+    expect(playNextError(new ApiError(409, 'not_clearable', 'the item that is playing ...'))).toMatch(/local file or an ad.*nothing was changed/)
+    // Any other conflict keeps the server's own text.
+    expect(playNextError(new ApiError(409, 'conflict', 'position next works on the playing device'))).toMatch(/playing device/)
+    const stopped = new ApiError(429, 'spotify_rate_limited', 'limited', undefined, {
+      items: [{ confirmed: false, reason: 'not_sent' }],
+      not_restored: [{ name: 'Song B', uri: 'spotify:track:B' }],
+      may_be_queued: [],
+    })
+    expect(playNextError(stopped)).toMatch(/new track was not added because Spotify is limiting requests.*Song B/)
     expect(playNextError(new ApiError(422, 'validation_failed', 'spotify:track:U was not found'))).toMatch(/nothing was changed/)
     expect(playNextError(new ApiError(404, 'no_active_device', 'No active device.'))).toMatch(/Choose a device/)
   })

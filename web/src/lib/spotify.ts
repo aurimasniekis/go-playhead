@@ -120,7 +120,16 @@ export function commandError(e: unknown): string {
 
 /** playNextError is commandError for "play next", which checks the new track before it changes the queue: nothing was changed then. */
 export function playNextError(e: unknown): string {
-  if (e instanceof ApiError && e.code === 'conflict') return "This track can't be played in your account's market, so nothing was changed."
-  if (e instanceof ApiError && e.code === 'validation_failed') return 'Spotify did not find this track, so nothing was changed.'
+  if (!(e instanceof ApiError)) return commandError(e)
+  if (e.code === 'not_playable') return "This track can't be played in your account's market, so nothing was changed."
+  if (e.code === 'not_clearable') return "Can't make room in the queue while a local file or an ad is playing, so nothing was changed."
+  if (e.code === 'validation_failed') return 'Spotify did not find this track, so nothing was changed.'
+  // The adds stopped (rate limiting, an expired login) or one failed: say the new track is not in the queue.
+  const items = (e.details as { items?: { confirmed?: boolean }[] } | undefined)?.items
+  const note = restoreNote(e)
+  if (note && Array.isArray(items) && items[0] && !items[0].confirmed) {
+    const why = e.code === 'spotify_rate_limited' ? ' because Spotify is limiting requests' : ''
+    return `The new track was not added${why}. ${note}`
+  }
   return commandError(e)
 }

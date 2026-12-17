@@ -171,8 +171,9 @@ func notQueuedError(nq *player.NotQueuedError) *api.Error {
 	details := map[string]any{"items": nq.Items}
 	if nq.Removed > 0 || len(nq.NotRestored) > 0 || len(nq.MayBeQueued) > 0 {
 		// Position next: what became of the items it removed from the user's queue.
-		details["not_restored"] = nq.NotRestored
-		details["may_be_queued"] = nq.MayBeQueued
+		// Empty lists, not null.
+		details["not_restored"] = append([]player.Item{}, nq.NotRestored...)
+		details["may_be_queued"] = append([]player.Item{}, nq.MayBeQueued...)
 	}
 	if nq.Cause != nil {
 		if inner := spotifyError(nq.Cause); inner != nil {

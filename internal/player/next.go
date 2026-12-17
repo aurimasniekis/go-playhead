@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/aurimasniekis/go-playhead/internal/domain"
@@ -144,7 +145,7 @@ func (s *Service) queueable(ctx context.Context, list []string) error {
 			if t.Restrictions != nil && t.Restrictions.Reason != "" {
 				why = "restriction: " + t.Restrictions.Reason
 			}
-			return domain.Conflict("%s cannot be played in the account's market (%s), so Spotify would drop it; nothing was changed", u, why)
+			return domain.ConflictCode("not_playable", "%s cannot be played in the account's market (%s), so Spotify would drop it; nothing was changed", u, why)
 		}
 	}
 	return nil
@@ -276,7 +277,24 @@ func matchPrefix(sent []string, q *spotify.Queue) (items []QueuedItem, missing, 
 			missing = append(missing, i)
 		}
 	}
-	return items, missing, beyond
+	// Only an item after the last one found can be behind the window: one before
+	// a found item was left out (dropped), so it is missing.
+	lastFound := -1
+	for i := range items {
+		if items[i].Confirmed {
+			lastFound = i
+		}
+	}
+	var still []int
+	for _, i := range beyond {
+		if i < lastFound {
+			missing = append(missing, i)
+		} else {
+			still = append(still, i)
+		}
+	}
+	slices.Sort(missing)
+	return items, missing, still
 }
 
 func countItems(uris []string) queueCounts {

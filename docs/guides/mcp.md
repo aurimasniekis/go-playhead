@@ -48,7 +48,7 @@ NOT queued. Any other `queue_not_cleared` (a skip that failed or was not seen, â
 A new track that does not exist or cannot play in the account's market is refused before anything is changed. Once the queue
 is cleared every add is tried, whatever happens to the others, so a refused add never leaves the rest out. If one fails the
 call fails (`queue_not_confirmed`, or the Spotify error) and `details.not_restored` lists the old items known NOT to be
-queued, so add them again, while `details.may_be_queued` lists those that were added but not seen: check `get_queue` first. Each skipped item is heard for a moment; see
+queued, so add them again, while `details.may_be_queued` lists those that were added but not seen: check `get_queue` first. A 429 or an expired login on an add stops the remaining adds (the queue is then reported in `details.not_restored`), and other Spotify clients can change the queue while a play next runs, so check `get_queue` afterwards. Each skipped item is heard for a moment; see
 [Known limits](../../README.md#known-limits).
 
 An item that is not confirmed may still appear later: call `get_queue` before adding it again, so it is not queued

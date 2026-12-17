@@ -228,6 +228,9 @@ func FromError(err error) *Error {
 	case errors.As(err, &dn):
 		return NotFound(dn.Kind)
 	case errors.As(err, &dc):
+		if dc.Code != "" {
+			return Errorf(http.StatusConflict, dc.Code, dc.Message)
+		}
 		return Conflict(dc.Message)
 	case errors.Is(err, domain.ErrRevisionMismatch):
 		return Errorf(http.StatusPreconditionFailed, "revision_mismatch", err.Error())

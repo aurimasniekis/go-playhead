@@ -223,6 +223,85 @@ func TestPlayNext(t *testing.T) {
 		_ = fake
 	})
 
+	t.Run("an item dropped before a found one is missing, not beyond the window", func(t *testing.T) {
+		e, fake := playlistEnv(t)
+		var old []string
+		for i := range 15 {
+			old = append(old, fmt.Sprintf("spotify:track:Q%02d", i))
+		}
+		addToQueue(t, e, old...)
+		n3 := spotifytest.Track("N3", "Dropped", 200_000)
+		no := false
+		n3.IsPlayable = &no
+		fake.AddTracks(n3)
+		// The check before the clear sees it as playable; Spotify then drops it.
+		fake.Handle("GET /tracks/N3", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"N3","uri":"spotify:track:N3","type":"track","name":"N3","is_playable":true}`))
+		})
+		var news []string
+		for i := range 8 {
+			news = append(news, fmt.Sprintf("spotify:track:N%d", i))
+		}
+		r := playNextCall(e, news...)
+		out := queueError(t, r, http.StatusConflict, "queue_not_confirmed")
+		for _, it := range out.Error.Details.Items {
+			if it.URI == "spotify:track:N3" && (it.Reason == "accepted_unverified" || it.Reason == "beyond_window" || it.Confirmed) {
+				t.Fatalf("N3 %+v: %s", it, r.Body)
+			}
+		}
+		if len(out.Error.Details.Items) < 4 || out.Error.Details.Items[3].Reason == "" {
+			t.Fatalf("%s", r.Body)
+		}
+	})
+
+	t.Run("a 429 on an add stops the remaining adds and names the queue as not restored", func(t *testing.T) {
+		e, fake := playlistEnv(t)
+		addToQueue(t, e, "spotify:track:B", "spotify:track:C")
+		base := fake.Calls("POST /me/player/queue")
+		fake.After("POST /me/player/queue", func() {
+			if fake.Calls("POST /me/player/queue") == base+1 {
+				fake.FailNext("POST /me/player/queue", spotifytest.Failure{Status: http.StatusTooManyRequests, Message: "slow down"})
+			}
+		})
+		r := playNextCall(e, "spotify:track:D")
+		if r.Status != http.StatusTooManyRequests {
+			t.Fatalf("%d %s", r.Status, r.Body)
+		}
+		fake.After("POST /me/player/queue", nil)
+		// Only the marker and the refused add were sent.
+		if n := fake.Calls("POST /me/player/queue") - base; n != 2 {
+			t.Fatalf("%d adds, want 2", n)
+		}
+		raw := restoreDetails(t, r)
+		if got := uriList(raw.Error.Details.NotRestored); got != "B,C" {
+			t.Fatalf("not restored %q: %s", got, r.Body)
+		}
+		if !strings.Contains(string(r.Body), `"may_be_queued":[]`) {
+			t.Fatalf("may_be_queued is not []: %s", r.Body)
+		}
+	})
+
+	t.Run("a new track Spotify cannot find is refused before anything is changed", func(t *testing.T) {
+		for _, status := range []int{http.StatusNotFound, http.StatusBadRequest} {
+			e, fake := playlistEnv(t)
+			addToQueue(t, e, "spotify:track:B")
+			fake.Handle("GET /tracks/GONE", func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(`{"error":{"status":0,"message":"Non existing id"}}`))
+			})
+			adds := fake.Calls("POST /me/player/queue")
+			r := playNextCall(e, "spotify:track:GONE")
+			if r.Status != http.StatusUnprocessableEntity || !strings.Contains(string(r.Body), "was not found on Spotify") {
+				t.Fatalf("%d: %d %s", status, r.Status, r.Body)
+			}
+			if fake.Calls("POST /me/player/next") != 0 || fake.Calls("POST /me/player/queue") != adds {
+				t.Fatalf("%d: something was changed", status)
+			}
+		}
+	})
+
 	t.Run("device_id of another device is refused before anything is changed", func(t *testing.T) {
 		e, fake := playlistEnv(t)
 		addToQueue(t, e, "spotify:track:B")
@@ -286,7 +365,10 @@ func TestPlayNext(t *testing.T) {
 			}
 		})
 		r := playNextCall(e, "spotify:track:D")
-		queueError(t, r, http.StatusUnprocessableEntity, "spotify_rejected")
+		refused := queueError(t, r, http.StatusUnprocessableEntity, "spotify_rejected")
+		if len(refused.Error.Details.Items) != 3 || refused.Error.Details.Items[0].Reason != "spotify_error" || !strings.Contains(refused.Error.Details.Items[0].Message, "Spotify refused the add") {
+			t.Fatalf("%s", r.Body)
+		}
 		raw := restoreDetails(t, r)
 		if len(raw.Error.Details.NotRestored) != 0 || len(raw.Error.Details.MayBeQueued) != 0 || !strings.Contains(raw.Error.Message, "put back") {
 			t.Fatalf("%s", r.Body)
@@ -306,7 +388,7 @@ func TestPlayNext(t *testing.T) {
 		fake.AddTracks(locked)
 		adds := fake.Calls("POST /me/player/queue")
 		r := playNextCall(e, "spotify:track:D", "spotify:track:U")
-		if r.Status != http.StatusConflict || !strings.Contains(string(r.Body), "nothing was changed") {
+		if r.Status != http.StatusConflict || r.Code != "not_playable" || !strings.Contains(string(r.Body), "nothing was changed") {
 			t.Fatalf("%d %s", r.Status, r.Body)
 		}
 		if n := fake.Calls("POST /me/player/next"); n != 0 || fake.Calls("POST /me/player/queue") != adds {

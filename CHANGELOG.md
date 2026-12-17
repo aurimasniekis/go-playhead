@@ -19,7 +19,7 @@ generated from Conventional Commits by the release workflow.
   part way). Once the queue is cleared every add is tried, whatever happens to the others, so a refused add never leaves
   the rest of your items out; the error then lists the removed items known not to be queued (`details.not_restored`) apart
   from those that may be (`details.may_be_queued`: check `get_queue`). The items are confirmed by their position in the
-  queue read back, also behind a long playlist. The web search page has a "Play next" button beside "Add to queue". Not
+  queue read back, also behind a long playlist. A 429 or an expired login on an add stops the remaining adds (the removed items are then reported in `details.not_restored`), and other Spotify clients can interfere while a play next runs. A market refusal has its own error code, `not_playable`, and a local file or an ad playing, `not_clearable`. The web search page has a "Play next" button beside "Add to queue". Not
   verified against the real Spotify.
 
 - `clear_queue` (MCP, and `DELETE /api/v1/playback/queue`) removes the items you queued and reads the queue back.

@@ -10,7 +10,7 @@ import { disallowed, miniPlayerShown, progressNow } from '@/lib/playback'
 import { can, useSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
 import { Artwork } from './Artwork'
-import { usePlayerCommand } from './commands'
+import { usePlayerBusy, usePlayerCommand } from './commands'
 import { useElapsedSince } from './Player'
 
 /** The bar's height in px; the shell reserves the same room through --miniplayer-height. */
@@ -56,6 +56,7 @@ function BarBody({ np, canControl, mobile, sidebarWidth }: { np: NowPlaying; can
   const live = progressNow(np, useElapsedSince(np, playing, 1000))
   const percent = duration > 0 ? Math.min(100, (live / duration) * 100) : 0
   const skip = usePlayerCommand<'next' | 'previous'>({ request: (direction) => ({ path: '/playback/skip', body: { direction } }) })
+  const busy = usePlayerBusy()
   const play = usePlayerCommand({ request: () => ({ path: '/playback/play', body: {} }) })
   const pause = usePlayerCommand({ request: () => ({ path: '/playback/pause', body: {} }) })
   const button = 'size-10 rounded-full pointer-coarse:size-11'
@@ -91,13 +92,13 @@ function BarBody({ np, canControl, mobile, sidebarWidth }: { np: NowPlaying; can
         </Link>
         {canControl && (
           <div className="flex shrink-0 items-center">
-            <Button variant="ghost" size="icon" aria-label="Previous track" disabled={disallowed(np, 'skipping_prev')} onClick={() => skip.mutate('previous')} className={button}>
+            <Button variant="ghost" size="icon" aria-label="Previous track" disabled={busy || disallowed(np, 'skipping_prev')} onClick={() => skip.mutate('previous')} className={button}>
               <SkipBack aria-hidden="true" />
             </Button>
-            <Button variant="primary" aria-label={playing ? 'Pause' : 'Play'} disabled={disallowed(np, playing ? 'pausing' : 'resuming')} onClick={() => (playing ? pause.mutate() : play.mutate())} className={cn(button, 'p-0')}>
+            <Button variant="primary" aria-label={playing ? 'Pause' : 'Play'} disabled={busy || disallowed(np, playing ? 'pausing' : 'resuming')} onClick={() => (playing ? pause.mutate() : play.mutate())} className={cn(button, 'p-0')}>
               {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
             </Button>
-            <Button variant="ghost" size="icon" aria-label="Next track" disabled={disallowed(np, 'skipping_next')} onClick={() => skip.mutate('next')} className={button}>
+            <Button variant="ghost" size="icon" aria-label="Next track" disabled={busy || disallowed(np, 'skipping_next')} onClick={() => skip.mutate('next')} className={button}>
               <SkipForward aria-hidden="true" />
             </Button>
           </div>

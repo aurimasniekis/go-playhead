@@ -218,7 +218,7 @@ func (h *Control) Register(a *api.API) {
 			"(a copy of the playing track that may still be queued), and details.not_queued lists the new items, which were NOT queued. The same code, with another reason, means the clear stopped " +
 			"part way (the new items were NOT queued, and details.removed are the items it skipped). Once the queue is cleared every add is tried, whatever happens to the others. " +
 			"If an add fails, queue_not_confirmed (or the Spotify error) lists in details.not_restored the removed items known NOT to be queued (add them again) " +
-			"and in details.may_be_queued those that may be (check get_queue first). position next is not verified against the real Spotify.",
+			"and in details.may_be_queued those that may be (check get_queue first). A 429 or an expired login on an add stops the remaining adds, and the queue is then reported in not_restored. Other Spotify clients can change the queue while a play next runs, so check get_queue afterwards. position next is not verified against the real Spotify.",
 		Tags: pb, Permission: auth.PermPlaybackControl, MCP: api.MCPWrite},
 		func(ctx context.Context, in *queueIn) (*struct{ Body *player.QueueResult }, error) {
 			return body(h.Svc.AddToQueueAt(ctx, in.Body.URIs, in.Body.DeviceID, in.Body.Position))

@@ -200,7 +200,7 @@ func clearable(pb *spotify.Playback) error {
 		// A device with nothing loaded: the same answer Spotify gives for a command.
 		return &spotify.Error{Status: http.StatusNotFound, Reason: "NO_ACTIVE_DEVICE", Message: "Player command failed: Nothing is playing"}
 	case pb.Item.IsLocal || pb.CurrentlyPlayingType == "ad":
-		return domain.Conflict("the item that is playing (a local file or an ad) cannot be queued as the marker clear_queue needs; the queue is left as it is")
+		return domain.ConflictCode("not_clearable", "the item that is playing (a local file or an ad) cannot be queued as the marker clear_queue needs; the queue is left as it is")
 	}
 	return nil
 }
