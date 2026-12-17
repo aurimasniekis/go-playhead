@@ -213,8 +213,12 @@ func (h *Control) Register(a *api.API) {
 			"With position next the items go in front of what you queued: Spotify only appends, so PlayHead clears your queue the way clear_queue does " +
 			"(the playing track stays at its position, a paused player stays paused, the tracker records nothing extra), adds the new items, " +
 			"adds your old items again in their original order and confirms all of them; the result has the new items, the restored ones and the queue read back. " +
-			"It is refused (queue_not_cleared, reason not_visible, nothing skipped or added) when you have queued 20 or more items. If putting the old items back fails, " +
-			"queue_not_confirmed lists them in details.not_restored: they are no longer queued, add them again. position next is not verified against the real Spotify.",
+			"Before it changes anything it checks that each new track exists and can play in the account's market, and refuses otherwise. " +
+			"It is refused (queue_not_cleared, reason not_visible) when you have queued 20 or more items: it skipped nothing and added nothing but the marker " +
+			"(a copy of the playing track that may still be queued), and details.not_queued lists the new items, which were NOT queued. The same code, with another reason, means the clear stopped " +
+			"part way (the new items were NOT queued, and details.removed are the items it skipped). Once the queue is cleared every add is tried, whatever happens to the others. " +
+			"If an add fails, queue_not_confirmed (or the Spotify error) lists in details.not_restored the removed items known NOT to be queued (add them again) " +
+			"and in details.may_be_queued those that may be (check get_queue first). position next is not verified against the real Spotify.",
 		Tags: pb, Permission: auth.PermPlaybackControl, MCP: api.MCPWrite},
 		func(ctx context.Context, in *queueIn) (*struct{ Body *player.QueueResult }, error) {
 			return body(h.Svc.AddToQueueAt(ctx, in.Body.URIs, in.Body.DeviceID, in.Body.Position))

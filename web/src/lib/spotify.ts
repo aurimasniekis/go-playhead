@@ -68,6 +68,28 @@ const HINTS: Record<string, string> = {
 const QUEUE_NOT_CONFIRMED = 'Spotify did not add it to the queue. Check that a device is playing, then try again.'
 const QUEUE_NOT_PLAYABLE = 'Spotify did not add it to the queue: it is not playable in your country.'
 
+const NOT_QUEUED_TOO_LONG =
+  'Your queue is longer than the 20 tracks Spotify shows, so it cannot be put back behind this track, and nothing was added. A copy of the playing track may have been added to the queue. Add the track to the end of the queue instead.'
+const NOT_QUEUED_STOPPED = 'Spotify stopped part way while making room in your queue, so this track was not added. Check your queue, then try again.'
+
+interface Named {
+  name?: string
+  uri?: string
+}
+
+const namesOf = (v: unknown): string[] => (Array.isArray(v) ? (v as Named[]).map((i) => i.name || i.uri || 'a track') : [])
+
+/** restoreNote words what a failed "play next" did to the tracks it took out of the queue (details.not_restored, details.may_be_queued). */
+function restoreNote(e: ApiError): string | undefined {
+  const d = e.details as { not_restored?: unknown; may_be_queued?: unknown } | undefined
+  const lost = namesOf(d?.not_restored)
+  const maybe = namesOf(d?.may_be_queued)
+  const parts: string[] = []
+  if (lost.length) parts.push(`These tracks were removed from your queue and couldn't be put back: ${lost.join(', ')}. Add them again.`)
+  if (maybe.length) parts.push(`These tracks may be back in your queue, but Spotify did not show them: ${maybe.join(', ')}. Check your queue before adding them again.`)
+  return parts.length ? parts.join(' ') : undefined
+}
+
 /** queueNotConfirmed words an unconfirmed add by the reasons the server gives per item (details.items[].reason):
  * a track that cannot play here, or else (a device problem or an add not seen) the device hint. */
 function queueNotConfirmed(e: ApiError): string {
@@ -84,8 +106,21 @@ export function spotifyHint(e: unknown): string | undefined {
 /** commandError is the message for a failed player command: the server's text plus a hint when one applies. */
 export function commandError(e: unknown): string {
   if (!(e instanceof ApiError)) return 'Something went wrong. Try again.'
+  const lost = restoreNote(e)
+  if (lost) return lost
+  if (e.code === 'queue_not_cleared') {
+    const reason = (e.details as { reason?: string } | undefined)?.reason
+    return reason === 'not_visible' ? NOT_QUEUED_TOO_LONG : NOT_QUEUED_STOPPED
+  }
   if (e.code === 'queue_not_confirmed') return queueNotConfirmed(e)
   const hint = HINTS[e.code]
   if (!hint) return e.message
   return e.message.includes(hint) ? e.message : `${e.message} ${hint}`
+}
+
+/** playNextError is commandError for "play next", which checks the new track before it changes the queue: nothing was changed then. */
+export function playNextError(e: unknown): string {
+  if (e instanceof ApiError && e.code === 'conflict') return "This track can't be played in your account's market, so nothing was changed."
+  if (e instanceof ApiError && e.code === 'validation_failed') return 'Spotify did not find this track, so nothing was changed.'
+  return commandError(e)
 }

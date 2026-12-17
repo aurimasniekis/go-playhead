@@ -1,9 +1,9 @@
-import { useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useIsMutating, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api/client'
 import { nowPlayingKey, qk } from '@/lib/api/queries'
 import type { NowPlaying } from '@/lib/api/types'
 import { usePlayHeadMutation } from '@/lib/mutation'
-import { commandError } from '@/lib/spotify'
+import { commandError, playNextError } from '@/lib/spotify'
 
 /** Spotify takes a moment to apply a command; ask for the new state this long after sending it. */
 export const POLL_DELAY_MS = 500
@@ -36,17 +36,27 @@ interface Command<V> {
   success?: string | ((v: V) => string)
   /** Poll afterwards (default true). */
   poll?: boolean
+  /** Replaces commandError for the failure message. */
+  errorMessage?: (e: unknown) => string
+}
+
+const COMMAND_KEY = ['player-command']
+
+/** usePlayerBusy is true while any player command is in flight: "play next" clears and refills the queue, so other queue and play commands must wait for it. */
+export function usePlayerBusy(): boolean {
+  return useIsMutating({ mutationKey: COMMAND_KEY }) > 0
 }
 
 /** usePlayerCommand sends one playback command, reports a failure with a hint, and refreshes the state. */
 export function usePlayerCommand<V = void>(c: Command<V>) {
   const qc = useQueryClient()
   return usePlayHeadMutation<V, void>({
+    mutationKey: COMMAND_KEY,
     mutationFn: (v) => {
       const r = c.request(v)
       return api<void>(r.path, { method: 'POST', body: r.body })
     },
-    errorMessage: commandError,
+    errorMessage: c.errorMessage ?? commandError,
     success: c.success ? (_d, v) => (typeof c.success === 'function' ? c.success(v) : (c.success as string)) : undefined,
     onSuccess: () => {
       if (c.poll !== false) schedulePoll(qc)
@@ -76,6 +86,7 @@ export function usePlayNext() {
   return usePlayerCommand<string>({
     request: (uri) => ({ path: '/playback/queue', body: { uris: [uri], position: 'next' } }),
     success: 'Will play next.',
+    errorMessage: playNextError,
   })
 }
 

@@ -12,9 +12,14 @@ generated from Conventional Commits by the release workflow.
   `next`, which puts the items in front of what you queued ("play next"). Spotify only appends, so `next` is built on
   `clear_queue`: it clears your queue, adds the new items, adds your old items again in their original order and confirms
   all of them; the result lists the new items, the restored ones and the queue read back. The playing track keeps its
-  position, a paused player stays paused and the tracker records nothing extra. It is refused (`queue_not_cleared`,
-  `not_visible`) when 20 or more items are queued, before anything is changed, and when an old item cannot be put back
-  the error names it (`details.not_restored`). The web search page has a "Play next" button beside "Add to queue". Not
+  position, a paused player stays paused and the tracker records nothing extra. A new track that does not exist or cannot
+  play in the account's market is refused before anything is changed. It is refused (`queue_not_cleared`, `not_visible`)
+  when 20 or more items are queued: it skipped nothing and added nothing but the marker (a copy of the playing track that
+  may still be queued), and `details.not_queued` lists the new items, which were NOT queued (so does any clear that stops
+  part way). Once the queue is cleared every add is tried, whatever happens to the others, so a refused add never leaves
+  the rest of your items out; the error then lists the removed items known not to be queued (`details.not_restored`) apart
+  from those that may be (`details.may_be_queued`: check `get_queue`). The items are confirmed by their position in the
+  queue read back, also behind a long playlist. The web search page has a "Play next" button beside "Add to queue". Not
   verified against the real Spotify.
 
 - `clear_queue` (MCP, and `DELETE /api/v1/playback/queue`) removes the items you queued and reads the queue back.

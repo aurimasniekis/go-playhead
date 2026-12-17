@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/aurimasniekis/go-playhead/internal/domain"
@@ -58,6 +59,11 @@ type NotClearedError struct {
 	MarkerLeft bool // JSON marker_may_remain
 	Cause      error
 	Stop       string // what plays now and where the item was stopped, when it stopped after Spotify moved the player
+	// NotQueued (position next) are the new items: the clear stopped before
+	// any of them was added, so none is queued.
+	NotQueued []string
+	// markerSaid is set when Message already says the marker may be queued.
+	markerSaid bool
 }
 
 func (e *NotClearedError) Error() string {
@@ -68,7 +74,10 @@ func (e *NotClearedError) Error() string {
 	if e.Stop != "" {
 		msg += ". " + e.Stop
 	}
-	if e.MarkerLeft {
+	if len(e.NotQueued) > 0 {
+		msg += ". The new item(s) were NOT queued: " + strings.Join(e.NotQueued, ", ")
+	}
+	if e.MarkerLeft && !e.markerSaid {
 		msg += ". A copy of the playing track that PlayHead queued to find the end of your queue may still be in the queue"
 	}
 	return msg + "; check get_queue before trying again"

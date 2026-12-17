@@ -42,9 +42,13 @@ what you queued. Spotify can only append, so `next` clears your queue the way `c
 stays at its position, a paused player stays paused, the tracker records nothing extra), adds the new items, adds your
 old items again in their original order and confirms all of them. The result has `items` (the new ones), `restored`
 (the old ones) and `queue`, the queue read back, so the final order is visible. It is refused with
-`queue_not_cleared` (`reason` `not_visible`) when you have queued 20 or more items, before anything is skipped or added. If
-an old item cannot be put back the call fails with `queue_not_confirmed` and `details.not_restored` lists exactly those
-items: they are no longer queued, so add them again. Each skipped item is heard for a moment; see
+`queue_not_cleared` (`reason` `not_visible`) when you have queued 20 or more items: it skipped nothing and added nothing but
+the marker (a copy of the playing track that may still be queued), and `details.not_queued` lists the new items, which were
+NOT queued. Any other `queue_not_cleared` (a skip that failed or was not seen, …) also means the new items were NOT queued.
+A new track that does not exist or cannot play in the account's market is refused before anything is changed. Once the queue
+is cleared every add is tried, whatever happens to the others, so a refused add never leaves the rest out. If one fails the
+call fails (`queue_not_confirmed`, or the Spotify error) and `details.not_restored` lists the old items known NOT to be
+queued, so add them again, while `details.may_be_queued` lists those that were added but not seen: check `get_queue` first. Each skipped item is heard for a moment; see
 [Known limits](../../README.md#known-limits).
 
 An item that is not confirmed may still appear later: call `get_queue` before adding it again, so it is not queued
