@@ -57,12 +57,16 @@ type NotClearedError struct {
 	Queue      *Queue
 	MarkerLeft bool // JSON marker_may_remain
 	Cause      error
+	Stop       string // what plays now and where the item was stopped, when it stopped after Spotify moved the player
 }
 
 func (e *NotClearedError) Error() string {
 	msg := e.Message
 	if e.Cause != nil {
 		msg += " (" + e.Cause.Error() + ")"
+	}
+	if e.Stop != "" {
+		msg += ". " + e.Stop
 	}
 	if e.MarkerLeft {
 		msg += ". A copy of the playing track that PlayHead queued to find the end of your queue may still be in the queue"
@@ -129,7 +133,9 @@ func (s *Service) ClearQueue(ctx context.Context) (*ClearResult, error) {
 		var nc *NotClearedError
 		if errors.As(err, &nc) {
 			nc.Removed = items(before.Queue[:min(skipped, k)])
-			if skipped >= 1 {
+			// A refused first skip moved nothing; any other stop came after
+			// Spotify accepted a skip, so the player is off the item.
+			if nc.Reason != ClearSkipFailed || skipped >= 1 {
 				c.stopped(nc, pb, skipped, k, read)
 			}
 		}
@@ -223,7 +229,7 @@ type clearRun struct {
 // reads the queue once, and says what plays now and where the item was
 // stopped. The item now playing is not among the removed ones.
 func (c *clearRun) stopped(nc *NotClearedError, pb *spotify.Playback, skipped, k int, read time.Time) {
-	nc.Removed = items(c.before.Queue[:min(skipped-1, k)])
+	nc.Removed = items(c.before.Queue[:max(min(skipped-1, k), 0)])
 	var paused string
 	if !pb.IsPlaying {
 		if err := c.s.Client.Pause(c.ctx, c.dev); err != nil {
@@ -231,7 +237,7 @@ func (c *clearRun) stopped(nc *NotClearedError, pb *spotify.Playback, skipped, k
 		}
 	}
 	var now *Item
-	if skipped <= k {
+	if skipped >= 1 && skipped <= k {
 		now = toItem(&c.before.Queue[skipped-1])
 	}
 	if len(c.checks()) > 0 && sleep(c.ctx, c.checks()[0]) == nil {
@@ -250,8 +256,12 @@ func (c *clearRun) stopped(nc *NotClearedError, pb *spotify.Playback, skipped, k
 	if now != nil {
 		playing = fmt.Sprintf("%s (%s)", now.Name, now.URI)
 	}
-	nc.Message = fmt.Sprintf("%s. %s is now playing; %s (%s) was stopped at %d:%02d%s",
-		nc.Message, playing, pb.Item.Name, pb.Item.URI, int(at.Minutes()), int(at.Seconds())%60, paused)
+	state := "is now playing"
+	if !pb.IsPlaying && paused == "" {
+		state = "is now the current item (paused)"
+	}
+	nc.Stop = fmt.Sprintf("%s %s; %s (%s) was stopped at %d:%02d%s",
+		playing, state, pb.Item.Name, pb.Item.URI, int(at.Minutes()), int(at.Seconds())%60, paused)
 }
 
 func (c *clearRun) checks() []time.Duration {

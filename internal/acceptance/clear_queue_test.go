@@ -507,6 +507,26 @@ func TestClearQueueStops(t *testing.T) {
 		}
 	})
 
+	t.Run("a first skip that lands elsewhere is stopped and paused again", func(t *testing.T) {
+		e, fake := playlistEnv(t)
+		e.Admin.MustDo(http.MethodPost, "/playback/pause", map[string]any{}, http.StatusNoContent, nil)
+		addToQueue(t, e, "spotify:track:B")
+		fake.After("POST /me/player/next", setItem(fake, "X"))
+		pauses := fake.Calls("PUT /me/player/pause")
+		out := notCleared(t, clearQueueCall(e), "unexpected_item")
+		d := out.Error.Details
+		if len(d.Removed) != 0 || !d.MarkerMayRemain || d.Queue == nil {
+			t.Fatalf("%+v", out)
+		}
+		m := out.Error.Message
+		if !strings.Contains(m, "spotify:track:X") || !strings.Contains(m, "spotify:track:A") || !strings.Contains(m, "was stopped at 1:01") {
+			t.Fatal(m)
+		}
+		if fake.Calls("PUT /me/player/pause") != pauses+1 {
+			t.Fatal("not paused again")
+		}
+	})
+
 	t.Run("a stop after a skip says what plays now and pauses a paused player again", func(t *testing.T) {
 		e, fake := playlistEnv(t)
 		e.Admin.MustDo(http.MethodPost, "/playback/pause", map[string]any{}, http.StatusNoContent, nil)
