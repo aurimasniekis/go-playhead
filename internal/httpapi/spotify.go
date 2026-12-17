@@ -119,7 +119,7 @@ func spotifyError(err error) *api.Error {
 			removed = []player.Item{}
 		}
 		return api.Errorf(http.StatusConflict, "queue_not_cleared", nc.Error()).WithDetails(map[string]any{
-			"reason": nc.Reason, "removed": removed, "queue": nc.Queue, "marker_left": nc.MarkerLeft})
+			"reason": nc.Reason, "removed": removed, "queue": nc.Queue, "marker_may_remain": nc.MarkerLeft})
 	}
 	switch {
 	case errors.Is(err, spotify.ErrNotConfigured):

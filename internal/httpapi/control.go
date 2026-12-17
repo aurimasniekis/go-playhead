@@ -221,8 +221,8 @@ func (h *Control) Register(a *api.API) {
 			"and repeat stay, and its upcoming items stay queued. Each skipped item is heard for a moment and is not recorded as a play; a paused " +
 			"player may play during the skips and is paused again. Returns status cleared with removed (add them again with add_to_queue to restore " +
 			"them) and the queue read back; already_empty when you had queued nothing. Fails with queue_not_cleared, with details reason, removed, " +
-			"queue and marker_left, when it stopped part way or could not confirm the result (for example when the queue is longer than the 20 items " +
-			"Spotify shows), and with no_active_device when no device is active or nothing is playing. Not verified against the real Spotify.",
+			"queue and marker_may_remain, when it stopped part way or could not confirm the result (for example when the queue is longer than the 20 items " +
+			"Spotify shows; marker_may_remain says a copy of the playing track PlayHead queued may still be queued, not that it is). When it stopped after some skips, removed holds the items skipped, not the one now playing, the message says what plays now and where the first track was stopped, and queue is a fresh read. It fails with with no_active_device when no device is active or nothing is playing. Not verified against the real Spotify.",
 		Tags: pb, Permission: auth.PermPlaybackControl, MCP: api.MCPDestructive},
 		func(ctx context.Context, _ *struct{}) (*struct{ Body *player.ClearResult }, error) {
 			return body(h.Svc.ClearQueue(ctx))

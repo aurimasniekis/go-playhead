@@ -16,7 +16,7 @@ generated from Conventional Commits by the release workflow.
   item is heard for a moment; the tracker is held meanwhile (for at most about a minute), so none is recorded as a play.
   A paused player is paused again. It returns `removed` (to add again with `add_to_queue`) and the queue read back,
   `already_empty` when nothing was queued, and fails with `queue_not_cleared` (details `reason`, `removed`,
-  `queue`, `marker_left`) when it stopped part way or could not confirm the result, for example behind a queue longer
+  `queue`, `marker_may_remain`) when it stopped part way or could not confirm the result (after some skips the message says what plays now and where the track was stopped; `marker_may_remain` means the marker may still be queued), for example behind a queue longer
   than the 20 items Spotify shows. Not verified against the real Spotify.
 - The fake Spotify (`cmd/fakespotify`, tests) keeps the user's queue when playback starts, lists a context's upcoming
   items after it in the queue, and can show skips late (`--next-lag`).

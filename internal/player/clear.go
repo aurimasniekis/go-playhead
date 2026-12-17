@@ -48,13 +48,14 @@ type ClearResult struct {
 // NotClearedError reports a clear that stopped part way or could not be
 // confirmed. Removed are the queued items skipped before it stopped, Queue
 // the last queue read (nil when there is none), MarkerLeft whether a copy of
-// the playing item that clear_queue added is still queued.
+// the playing item that clear_queue added may still be queued (it is not
+// known to be: a read that failed or a skip that was not seen says nothing).
 type NotClearedError struct {
 	Reason     string
 	Message    string
 	Removed    []Item
 	Queue      *Queue
-	MarkerLeft bool
+	MarkerLeft bool // JSON marker_may_remain
 	Cause      error
 }
 
@@ -64,7 +65,7 @@ func (e *NotClearedError) Error() string {
 		msg += " (" + e.Cause.Error() + ")"
 	}
 	if e.MarkerLeft {
-		msg += ". A copy of the playing track that PlayHead queued to find the end of your queue is still in the queue"
+		msg += ". A copy of the playing track that PlayHead queued to find the end of your queue may still be in the queue"
 	}
 	return msg + "; check get_queue before trying again"
 }
@@ -91,6 +92,7 @@ func (s *Service) ClearQueue(ctx context.Context) (*ClearResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	read := time.Now() // when the position was read
 	if err := clearable(pb); err != nil {
 		return nil, err
 	}
@@ -112,7 +114,6 @@ func (s *Service) ClearQueue(ctx context.Context) (*ClearResult, error) {
 		}
 		defer release()
 	}
-	read := time.Now()
 	dev := pb.Device.ID
 	if err := s.Client.AddToQueue(ctx, cur.URI, dev); err != nil {
 		return nil, err
@@ -128,6 +129,9 @@ func (s *Service) ClearQueue(ctx context.Context) (*ClearResult, error) {
 		var nc *NotClearedError
 		if errors.As(err, &nc) {
 			nc.Removed = items(before.Queue[:min(skipped, k)])
+			if skipped >= 1 {
+				c.stopped(nc, pb, skipped, k, read)
+			}
 		}
 		return nil, err
 	}
@@ -163,7 +167,7 @@ func (s *Service) ClearQueue(ctx context.Context) (*ClearResult, error) {
 	}
 	if ambiguous {
 		out.Note = "copies of the playing track sat where your queue ends, and Spotify does not say whose they are: " +
-			"PlayHead counted them as yours and removed them, so a copy the album or playlist had there was skipped too"
+			"PlayHead counted them as yours and removed them, so if one was the album's or playlist's, it was skipped too"
 	}
 	s.logClear(ctx, out.Status, k)
 	return out, nil
@@ -212,6 +216,42 @@ type clearRun struct {
 	marker    string
 	before    *spotify.Queue
 	firstSkip time.Time
+}
+
+// stopped completes a clear that stopped after skipping: the player may be
+// left on a queued item, so it pauses again best-effort if it was paused,
+// reads the queue once, and says what plays now and where the item was
+// stopped. The item now playing is not among the removed ones.
+func (c *clearRun) stopped(nc *NotClearedError, pb *spotify.Playback, skipped, k int, read time.Time) {
+	nc.Removed = items(c.before.Queue[:min(skipped-1, k)])
+	var paused string
+	if !pb.IsPlaying {
+		if err := c.s.Client.Pause(c.ctx, c.dev); err != nil {
+			paused = "; it could not be paused again, so it is playing"
+		}
+	}
+	var now *Item
+	if skipped <= k {
+		now = toItem(&c.before.Queue[skipped-1])
+	}
+	if len(c.checks()) > 0 && sleep(c.ctx, c.checks()[0]) == nil {
+		if q, err := c.s.Client.Queue(c.ctx); err == nil {
+			nc.Queue = toQueue(q)
+			if q.CurrentlyPlaying != nil {
+				now = toItem(q.CurrentlyPlaying)
+			}
+		}
+	}
+	at := time.Duration(0)
+	if pb.ProgressMS != nil {
+		at = time.Duration(resumeAt(*pb.ProgressMS, pb.Item.DurationMS, pb.IsPlaying, c.firstSkip.Sub(read))) * time.Millisecond
+	}
+	playing := "another item"
+	if now != nil {
+		playing = fmt.Sprintf("%s (%s)", now.Name, now.URI)
+	}
+	nc.Message = fmt.Sprintf("%s. %s is now playing; %s (%s) was stopped at %d:%02d%s",
+		nc.Message, playing, pb.Item.Name, pb.Item.URI, int(at.Minutes()), int(at.Seconds())%60, paused)
 }
 
 func (c *clearRun) checks() []time.Duration {
