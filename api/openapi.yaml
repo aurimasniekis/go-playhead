@@ -370,6 +370,32 @@ components:
       required:
         - items
       type: object
+    ClearResult:
+      additionalProperties: false
+      properties:
+        is_playing:
+          description: Whether playback is running after the clear. A paused player stays paused.
+          type: boolean
+        queue:
+          $ref: "#/components/schemas/Queue"
+          description: "The queue read back after the clear: what plays now, and no next items."
+        removed:
+          description: The items the queue held before, in order (Spotify shows at most 20). Add them again with add_to_queue to restore them.
+          items:
+            $ref: "#/components/schemas/Item"
+          type: array
+        status:
+          description: "cleared: the queue was read back and is empty. already_empty: there was nothing to clear and playback was not touched. A queue that is still not empty is an error (queue_not_cleared)."
+          enum:
+            - cleared
+            - already_empty
+          type: string
+      required:
+        - status
+        - removed
+        - queue
+        - is_playing
+      type: object
     CodeInBody:
       additionalProperties: false
       properties:
@@ -3250,6 +3276,28 @@ paths:
       x-mcp-tool: poll_playback
       x-permission: playback.read
   /playback/queue:
+    delete:
+      description: "Empties the queue and reads it back. Spotify has no clear-queue call, so the item that is playing is started again on its own at the position it had reached: it keeps playing (a gap of about a second is possible), a paused player stays paused, and playback stops after it, because the album or playlist it came from is dropped too (Spotify lists a context's upcoming items in the queue). Returns status cleared with removed, the items the queue held (add them again with add_to_queue to restore them), and the queue read back; already_empty when there was nothing to clear (playback is not touched). Fails with queue_not_cleared when items are still queued afterwards, and with no_active_device when no device is active or nothing is playing."
+      operationId: clear-queue
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClearResult"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      summary: Clear the queue
+      tags:
+        - Playback
+      x-mcp-class: destructive
+      x-mcp-tool: clear_queue
+      x-permission: playback.control
     get:
       description: The item that is playing and the items that come next.
       operationId: get-queue

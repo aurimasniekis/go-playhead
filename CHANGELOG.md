@@ -6,6 +6,16 @@ generated from Conventional Commits by the release workflow.
 
 ## [Unreleased]
 
+### Added
+
+- `clear_queue` (MCP, and `DELETE /api/v1/playback/queue`) empties Spotify's queue and reads it back. Spotify has no
+  clear-queue call and skipping through the queue would play every item, so PlayHead starts the item that is playing
+  again on its own, at the position it had reached. The track keeps playing (a gap of about a second is possible), a
+  paused player stays paused, and playback stops after it because the album or playlist it came from is dropped too
+  (Spotify lists a context's upcoming items in the queue). It returns `removed` (the items the queue held, to add
+  again with `add_to_queue`) and the queue read back. `already_empty` leaves playback alone. When items are still
+  queued afterwards the call fails with `queue_not_cleared`. `cmd/fakespotify` gained `--keep-queue-on-play`.
+
 ### Fixed
 
 - `add_to_queue` (MCP and `POST /api/v1/playback/queue`) no longer reports success for items Spotify accepted but
@@ -22,6 +32,9 @@ generated from Conventional Commits by the release workflow.
 
 ### Changed
 
+- The web toast for an add that was not confirmed names the cause: "not playable in your country" or "check that a
+  device is playing". A Spotify call that fails at the network level keeps its wrapping context in the log line, with
+  the URL query still removed.
 - `POST /api/v1/playback/queue` answers `200` with `{"status": "queued" | "accepted_unverified", "items": [...]}`
   instead of `204`; the input is unchanged. The web UI shows a short message when an add is not confirmed.
 - Search asks Spotify for results in the account's market (`market=from_token`): tracks are relinked to the version

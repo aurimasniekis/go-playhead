@@ -202,13 +202,7 @@ func (s *Service) Queue(ctx context.Context) (*Queue, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &Queue{Current: toItem(q.CurrentlyPlaying), Next: []Item{}}
-	for i := range q.Queue {
-		if it := toItem(&q.Queue[i]); it != nil {
-			out.Next = append(out.Next, *it)
-		}
-	}
-	return out, nil
+	return toQueue(q), nil
 }
 
 // ---------- commands ----------

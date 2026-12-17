@@ -29,6 +29,9 @@ type World struct {
 	// QueueLag is how many queue reads after an add still leave the added
 	// items out, as Spotify's queue shows them late.
 	QueueLag int
+	// KeepQueueOnPlay makes starting a playback with uris leave the queue as
+	// it is, as a client that keeps the user's queue does.
+	KeepQueueOnPlay bool
 
 	hidden, hiddenReads int // the last hidden queue items, for so many reads
 }
@@ -253,7 +256,9 @@ func (f *Fake) serveWorld(w http.ResponseWriter, r *http.Request, path string) b
 			}
 			setItem(f.item(body.URIs[start]))
 			p.Context = nil
-			f.w.Queue = nil
+			if !f.w.KeepQueueOnPlay {
+				f.w.Queue = nil
+			}
 			for _, u := range body.URIs[start+1:] {
 				f.w.Queue = append(f.w.Queue, f.item(u))
 			}

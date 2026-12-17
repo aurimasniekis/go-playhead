@@ -59,4 +59,14 @@ describe('error hints', () => {
     expect(msg).toMatch(/did not add it to the queue/i)
     expect(msg).not.toMatch(/get_queue|list_devices/)
   })
+  it('tailors the queue_not_confirmed toast to the reason', () => {
+    const err = (...reasons: string[]) =>
+      new ApiError(409, 'queue_not_confirmed', 'agent text', undefined, { items: reasons.map((reason) => ({ uri: 'spotify:track:x', confirmed: false, reason })) })
+    expect(commandError(err('not_playable'))).toMatch(/not playable in your country/i)
+    expect(commandError(err('no_active_device'))).toMatch(/check that a device is playing/i)
+    expect(commandError(err('device_restricted'))).toMatch(/check that a device is playing/i)
+    expect(commandError(err('other_device'))).toMatch(/check that a device is playing/i)
+    expect(commandError(err('not_seen'))).toMatch(/check that a device is playing/i)
+    expect(commandError(err('not_playable', 'no_active_device'))).toMatch(/not playable in your country/i)
+  })
 })

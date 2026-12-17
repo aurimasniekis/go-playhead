@@ -27,6 +27,13 @@ const (
 	StatusAcceptedUnverified = "accepted_unverified"
 )
 
+// queueAPI is what confirming an add reads from Spotify.
+type queueAPI interface {
+	Queue(ctx context.Context) (*spotify.Queue, error)
+	Player(ctx context.Context, lane spotify.Lane) (*spotify.Playback, error)
+	Track(ctx context.Context, id string) (*spotify.Item, error)
+}
+
 // maxPlayableLookups bounds the track lookups that explain an unconfirmed add.
 const maxPlayableLookups = 10
 
@@ -249,16 +256,20 @@ func match(sent []string, base, after queueCounts) (items []QueuedItem, missing 
 // confirm reads the queue until every sent item shows up (at most
 // len(QueueChecks) reads), then explains the items that did not.
 func (s *Service) confirm(ctx context.Context, sent []string, before *spotify.Queue, deviceID string) []QueuedItem {
+	checks := s.QueueChecks
+	if checks == nil {
+		checks = DefaultQueueChecks
+	}
+	return confirmWith(ctx, s.Client, checks, sent, before, deviceID)
+}
+
+func confirmWith(ctx context.Context, c queueAPI, checks []time.Duration, sent []string, before *spotify.Queue, deviceID string) []QueuedItem {
 	if len(sent) == 0 {
 		return []QueuedItem{}
 	}
 	want := map[string]int{}
 	for _, u := range sent {
 		want[u]++
-	}
-	checks := s.QueueChecks
-	if checks == nil {
-		checks = DefaultQueueChecks
 	}
 	var base, after queueCounts
 	var last *spotify.Queue
@@ -268,7 +279,7 @@ func (s *Service) confirm(ctx context.Context, sent []string, before *spotify.Qu
 			readErr = err
 			break
 		}
-		q, err := s.Client.Queue(ctx)
+		q, err := c.Queue(ctx)
 		if err != nil {
 			readErr = err
 			if spotify.IsStatus(err, http.StatusTooManyRequests) {
@@ -296,7 +307,7 @@ func (s *Service) confirm(ctx context.Context, sent []string, before *spotify.Qu
 	}
 	items, missing := match(sent, base, after)
 	if len(missing) > 0 {
-		s.explain(ctx, items, missing, deviceID, base, after, beyondWindow(before, last, len(sent)))
+		explain(ctx, c, items, missing, deviceID, base, after, beyondWindow(before, last, len(sent)))
 	}
 	return items
 }
@@ -308,7 +319,7 @@ func (s *Service) confirm(ctx context.Context, sent []string, before *spotify.Qu
 // When the queue is longer than the 20 items Spotify shows and nothing is
 // wrong with the device or the track, the item is not "not seen" but
 // beyond_window: probably queued, behind the window.
-func (s *Service) explain(ctx context.Context, items []QueuedItem, missing []int, deviceID string, base, after queueCounts, beyond bool) {
+func explain(ctx context.Context, c queueAPI, items []QueuedItem, missing []int, deviceID string, base, after queueCounts, beyond bool) {
 	reason, msg := ReasonNotSeen, "Spotify accepted the add, but the item did not appear in the queue within a few seconds. "+
 		"Spotify drops adds to a device that is idle or asleep without an error; it can also show an item late. "+
 		"Check get_queue (and list_devices) before adding it again, so it is not queued twice"
@@ -323,7 +334,13 @@ func (s *Service) explain(ctx context.Context, items []QueuedItem, missing []int
 			used[it.URI]++
 		}
 	}
-	if pb, err := s.Client.Player(ctx, spotify.LaneInteractive); err == nil {
+	pb, perr := c.Player(ctx, spotify.LaneInteractive)
+	if perr != nil && beyond {
+		// The device cannot be checked, so "nothing is wrong with it" is not known.
+		reason, msg = ReasonUnverified, "Spotify accepted the add and its queue shows only the next 20 items, so this one may lie behind them, "+
+			"but PlayHead could not check the device ("+perr.Error()+"); check get_queue and list_devices before adding it again, so it is not queued twice"
+	}
+	if perr == nil {
 		switch {
 		case pb == nil || pb.Device == nil:
 			reason, msg = ReasonNoActiveDevice, "Spotify accepted the add, but no device is playing, so nothing was queued; "+
@@ -343,7 +360,7 @@ func (s *Service) explain(ctx context.Context, items []QueuedItem, missing []int
 			continue
 		}
 		looked++
-		t, err := s.Client.Track(ctx, id)
+		t, err := c.Track(ctx, id)
 		if err != nil {
 			continue
 		}

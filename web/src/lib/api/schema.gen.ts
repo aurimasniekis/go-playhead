@@ -658,7 +658,11 @@ export interface paths {
          * @description Queues tracks or episodes after the current item, in order, then reads the queue back to confirm each one (for up to about 2.5 s). Spotify accepts an add without queueing it when the device is idle or the track cannot play in the account's market, so status queued means every item was seen in the queue. Otherwise the call fails with queue_not_confirmed, and details.items gives each item's outcome and reason (no_active_device, device_restricted, other_device, not_playable, not_seen, unverified, spotify_error, not_sent). Check get_queue before retrying such an item, so it is not queued twice. Spotify's queue shows only the next 20 items: when the queue is longer and nothing is wrong with the device or the track, the call succeeds with status accepted_unverified and the items confirmed false with reason beyond_window. They are probably queued: do NOT add an accepted_unverified item again. Fails with no_active_device when no device is active.
          */
         post: operations["add-to-queue"];
-        delete?: never;
+        /**
+         * Clear the queue
+         * @description Empties the queue and reads it back. Spotify has no clear-queue call, so the item that is playing is started again on its own at the position it had reached: it keeps playing (a gap of about a second is possible), a paused player stays paused, and playback stops after it, because the album or playlist it came from is dropped too (Spotify lists a context's upcoming items in the queue). Returns status cleared with removed, the items the queue held (add them again with add_to_queue to restore them), and the queue read back; already_empty when there was nothing to clear (playback is not touched). Fails with queue_not_cleared when items are still queued afterwards, and with no_active_device when no device is active or nothing is playing.
+         */
+        delete: operations["clear-queue"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1385,6 +1389,19 @@ export interface components {
         };
         "Check-savedResponse": {
             items: components["schemas"]["Saved"][];
+        };
+        ClearResult: {
+            /** @description Whether playback is running after the clear. A paused player stays paused. */
+            is_playing: boolean;
+            /** @description The queue read back after the clear: what plays now, and no next items. */
+            queue: components["schemas"]["Queue"];
+            /** @description The items the queue held before, in order (Spotify shows at most 20). Add them again with add_to_queue to restore them. */
+            removed: components["schemas"]["Item"][];
+            /**
+             * @description cleared: the queue was read back and is empty. already_empty: there was nothing to clear and playback was not touched. A queue that is still not empty is an error (queue_not_cleared).
+             * @enum {string}
+             */
+            status: "cleared" | "already_empty";
         };
         CodeInBody: {
             /** @description 6-digit authenticator code or a recovery code. */
@@ -3423,6 +3440,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QueueResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "clear-queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClearResult"];
                 };
             };
             /** @description Error */

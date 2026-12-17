@@ -214,6 +214,17 @@ func (h *Control) Register(a *api.API) {
 			return body(h.Svc.AddToQueue(ctx, in.Body.URIs, in.Body.DeviceID))
 		})
 
+	api.Register(a, api.Op{ID: "clear-queue", Method: http.MethodDelete, Path: "/playback/queue", Summary: "Clear the queue",
+		Description: "Empties the queue and reads it back. Spotify has no clear-queue call, so the item that is playing is started again on its own at " +
+			"the position it had reached: it keeps playing (a gap of about a second is possible), a paused player stays paused, and playback stops " +
+			"after it, because the album or playlist it came from is dropped too (Spotify lists a context's upcoming items in the queue). " +
+			"Returns status cleared with removed, the items the queue held (add them again with add_to_queue to restore them), and the queue read back; " +
+			"already_empty when there was nothing to clear (playback is not touched). Fails with queue_not_cleared when items are still queued afterwards, " +
+			"and with no_active_device when no device is active or nothing is playing.",
+		Tags: pb, Permission: auth.PermPlaybackControl, MCP: api.MCPDestructive},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body *player.ClearResult }, error) {
+			return body(h.Svc.ClearQueue(ctx))
+		})
 	api.Register(a, api.Op{ID: "search", Method: http.MethodGet, Path: "/search", Summary: "Search Spotify",
 		Description: "Searches Spotify's catalogue for tracks, artists, albums, playlists, episodes and shows. " +
 			"Spotify returns at most 10 results per type; use offset for more.",
