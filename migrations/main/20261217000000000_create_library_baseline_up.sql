@@ -7,6 +7,7 @@ CREATE TABLE library_state (
     spotify_user_id     TEXT NOT NULL,
     authorized_at       INTEGER NOT NULL,            -- of the connection the baseline was taken under
     liked_ready         INTEGER NOT NULL DEFAULT 0,  -- 1: the liked songs baseline is taken
+    liked_total         INTEGER NOT NULL DEFAULT -1, -- the total Spotify reported at the last read (-1: none); it is not always the number of rows
     playlists_ready     INTEGER NOT NULL DEFAULT 0,  -- 1: the list of playlists is taken
     liked_checked_at    INTEGER,
     playlists_checked_at INTEGER,

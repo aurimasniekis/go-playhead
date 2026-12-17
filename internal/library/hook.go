@@ -21,18 +21,19 @@ type Writer = func(ctx context.Context, tx *sql.Tx, now time.Time) error
 // moved), the writer publishes nothing and the next check, started at once,
 // finds it.
 
-// SavingTracks is called before liked songs are saved or removed.
-func (s *Syncer) SavingTracks() { s.bump(keyLiked) }
+// SavingTracks is called before liked songs are saved or removed. The
+// returned function must be called when the change is done, written or
+// failed: until then the check commits nothing for the liked songs.
+func (s *Syncer) SavingTracks() func() { return s.hold(keyLiked) }
 
 // EditingPlaylist is called before a playlist's items or details change, or
-// with "" before a playlist is created.
-func (s *Syncer) EditingPlaylist(id string) {
+// with "" before a playlist is created. The returned function must be called
+// when the change is done, written or failed.
+func (s *Syncer) EditingPlaylist(id string) func() {
 	if id == "" {
-		s.bump(keyPlaylists)
-		return
+		return s.hold(keyPlaylists)
 	}
-	s.bump(keyPlaylist(id))
-	s.bump(keyPlaylists)
+	return s.hold(keyPlaylist(id), keyPlaylists)
 }
 
 func (s *Syncer) warn(ctx context.Context, msg string, err error) {
@@ -66,6 +67,9 @@ func (s *Syncer) TracksSaved(ctx context.Context, uris []string, removed bool) W
 					return err
 				}
 				if it != nil {
+					if err := adjustLikedTotal(ctx, tx, -1); err != nil {
+						return err
+					}
 					if err := s.Events.Append(ctx, tx, now, KindTrackRemoved, key(u), TrackRemoved{Track: *it, DetectedAt: now.UTC(),
 						DetectedBy: ByPlayHead}); err != nil {
 						return err
@@ -100,6 +104,9 @@ func (s *Syncer) TracksSaved(ctx context.Context, uris []string, removed bool) W
 				return err
 			}
 			if ins {
+				if err := adjustLikedTotal(ctx, tx, 1); err != nil {
+					return err
+				}
 				if err := s.Events.Append(ctx, tx, now, KindTrackSaved, key(u), TrackSaved{Track: e.item, AddedAt: parseTime(e.addedAt),
 					DetectedAt: now.UTC(), DetectedBy: ByPlayHead}); err != nil {
 					return err
@@ -170,41 +177,9 @@ func (s *Syncer) PlaylistItemsEdited(ctx context.Context, id string, uris []stri
 		s.Kick()
 		return nil
 	}
-	var got []spotify.PlaylistItem
-	for off := start; off < start+n; {
-		page, err := s.Client.PlaylistItems(ctx, spotify.LaneInteractive, id, min(s.pageSize(), start+n-off), off)
-		if err != nil {
-			s.warn(ctx, "library.read_failed", err)
-			return nil
-		}
-		if len(page.Items) == 0 {
-			break
-		}
-		got = append(got, page.Items...)
-		off += len(page.Items)
-	}
-	if len(got) < n {
-		s.Kick()
+	order, byURI, ok := s.readBack(ctx, id, start, uris)
+	if !ok {
 		return nil
-	}
-	var order []string
-	byURI := map[string]*Entry{}
-	for i, u := range uris {
-		x := got[i].Entry()
-		if x == nil || x.URI != u {
-			s.Kick() // the playlist moved meanwhile: the check finds the change
-			return nil
-		}
-		e := byURI[u]
-		if e == nil {
-			e = &Entry{Item: toItem(x)}
-			byURI[u] = e
-			order = append(order, u)
-		}
-		e.Count++
-		if t := parseTime(got[i].AddedAt); t != nil && (e.AddedAt == nil || t.After(*e.AddedAt)) {
-			e.AddedAt = t
-		}
 	}
 	return func(ctx context.Context, tx *sql.Tx, now time.Time) error {
 		s.bump(keyPlaylist(id))
@@ -225,15 +200,71 @@ func (s *Syncer) PlaylistItemsEdited(ctx context.Context, id string, uris []stri
 	}
 }
 
-// PlaylistCreated publishes a playlist created through PlayHead. Its items
-// are taken into the baseline silently by the next check, which starts at
+// readBack reads the entries PlayHead put in a playlist at start, in order,
+// and groups them by URI (ok is false when they are not there: the
+// playlist moved, or a read failed; the check then finds the change).
+func (s *Syncer) readBack(ctx context.Context, id string, start int, uris []string) (order []string, byURI map[string]*Entry, ok bool) {
+	n := len(uris)
+	var got []spotify.PlaylistItem
+	for off := start; off < start+n; {
+		page, err := s.Client.PlaylistItems(ctx, spotify.LaneInteractive, id, min(s.pageSize(), start+n-off), off)
+		if err != nil {
+			s.warn(ctx, "library.read_failed", err)
+			return nil, nil, false
+		}
+		if len(page.Items) == 0 {
+			break
+		}
+		got = append(got, page.Items...)
+		off += len(page.Items)
+	}
+	if len(got) < n {
+		s.Kick()
+		return nil, nil, false
+	}
+	byURI = map[string]*Entry{}
+	for i, u := range uris {
+		x := got[i].Entry()
+		if x == nil || x.URI != u {
+			s.Kick() // the playlist moved meanwhile: the check finds the change
+			return nil, nil, false
+		}
+		e := byURI[u]
+		if e == nil {
+			e = &Entry{Item: toItem(x)}
+			byURI[u] = e
+			order = append(order, u)
+		}
+		e.Count++
+		if t := parseTime(got[i].AddedAt); t != nil && (e.AddedAt == nil || t.After(*e.AddedAt)) {
+			e.AddedAt = t
+		}
+	}
+	return order, byURI, true
+}
+
+// PlaylistCreated publishes a playlist created through PlayHead. uris are
+// the items PlayHead put in it (itemsKnown: it did; false when adding them
+// failed and what it holds is not known). They are read back once and taken
+// into the baseline, so that edits made right after are published; its
+// snapshot id is left empty, which makes the next check read it again
+// (that read finds nothing new when all is well). The next check starts at
 // once.
-func (s *Syncer) PlaylistCreated(ctx context.Context, sp *spotify.Playlist) Writer {
+func (s *Syncer) PlaylistCreated(ctx context.Context, sp *spotify.Playlist, uris []string, itemsKnown bool) Writer {
 	st, err := loadState(ctx, s.DB.R)
-	if err != nil || st == nil || !st.playlistsReady || sp == nil || sp.ID == "" {
+	if err != nil || st == nil || !st.playlistsReady || sp == nil || sp.ID == "" || s.Opts.Playlists == PlaylistsOff {
 		return nil
 	}
 	p := toPlaylist(sp, st.userID)
+	var order []string
+	var byURI map[string]*Entry
+	seed := itemsKnown && s.watched(p)
+	if seed && len(uris) > 0 {
+		var ok bool
+		if order, byURI, ok = s.readBack(ctx, p.ID, 0, uris); !ok {
+			seed = false
+		}
+	}
 	return func(ctx context.Context, tx *sql.Tx, now time.Time) error {
 		s.bump(keyPlaylists)
 		s.Kick()
@@ -244,6 +275,16 @@ func (s *Syncer) PlaylistCreated(ctx context.Context, sp *spotify.Playlist) Writ
 		if err := savePlaylist(ctx, tx, now, p); err != nil {
 			return err
 		}
+		if seed {
+			copies, items := map[string]int{}, map[string]Item{}
+			for _, u := range order {
+				copies[u], items[u] = byURI[u].Count, byURI[u].Item
+			}
+			if err := replaceItems(ctx, tx, now, p.ID, "", order, copies, items); err != nil {
+				return err
+			}
+			p.Total = len(uris)
+		}
 		return s.Events.Append(ctx, tx, now, KindPlaylistCreated, key(p.ID), PlaylistChanged{Playlist: p, DetectedAt: now.UTC(),
 			DetectedBy: ByPlayHead})
 	}
@@ -253,7 +294,7 @@ func (s *Syncer) PlaylistCreated(ctx context.Context, sp *spotify.Playlist) Writ
 // PlayHead; sp is the playlist read back after the change.
 func (s *Syncer) PlaylistUpdated(ctx context.Context, sp *spotify.Playlist) Writer {
 	st, err := loadState(ctx, s.DB.R)
-	if err != nil || st == nil || !st.playlistsReady || sp == nil || sp.ID == "" {
+	if err != nil || st == nil || !st.playlistsReady || sp == nil || sp.ID == "" || s.Opts.Playlists == PlaylistsOff {
 		return nil
 	}
 	p := toPlaylist(sp, st.userID)

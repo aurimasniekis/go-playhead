@@ -17,7 +17,7 @@ generated from Conventional Commits by the release workflow.
   before publishing it. Each change is published once. The first check, and the first after the account is connected
   again, take the baseline silently. The check runs only while Pulse is enabled and uses the background lane, one call
   per `spotify.background_interval`. New settings `library.enabled` (default `true`), `library.interval` (`5m`) and
-  `library.playlists` (`owned`, `all` or `off`). Not verified against the real Spotify.
+  `library.playlists` (`owned`, `all` or `off`). A change made through PlayHead is marked in flight until its event is written, so the check can neither publish it twice nor undo it. Not verified against the real Spotify.
 - The fake Spotify (`cmd/fakespotify`, tests) gives each liked song its own `added_at`, changes a playlist's
   `snapshot_id` on every edit, and can change the library as another Spotify app would.
 

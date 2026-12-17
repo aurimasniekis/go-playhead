@@ -44,12 +44,23 @@ type Writer = func(ctx context.Context, tx *sql.Tx, now time.Time) error
 // to Spotify; the others after Spotify accepted it, and return what to write
 // in the transaction that audits it (nil: nothing).
 type LibraryEvents interface {
-	SavingTracks()
-	EditingPlaylist(id string) // "" before a playlist is created
+	// SavingTracks and EditingPlaylist return a function that ends the
+	// change in flight; it is called when the change is written or failed.
+	SavingTracks() func()
+	EditingPlaylist(id string) func() // "" before a playlist is created
 	TracksSaved(ctx context.Context, uris []string, removed bool) Writer
 	PlaylistItemsEdited(ctx context.Context, id string, uris []string, position *int, removed bool) Writer
-	PlaylistCreated(ctx context.Context, p *spotify.Playlist) Writer
+	PlaylistCreated(ctx context.Context, p *spotify.Playlist, uris []string, itemsKnown bool) Writer
 	PlaylistUpdated(ctx context.Context, p *spotify.Playlist) Writer
+}
+
+// holdLibrary marks a change through the service as in flight for the
+// library check; the returned function ends it.
+func (s *Service) holdLibrary(hold func(LibraryEvents) func()) func() {
+	if s.Library == nil {
+		return func() {}
+	}
+	return hold(s.Library)
 }
 
 func (s *Service) nudge() {
@@ -555,9 +566,7 @@ func (s *Service) Save(ctx context.Context, uris []string, remove bool) error {
 		return err
 	}
 	action := "library.save"
-	if s.Library != nil {
-		s.Library.SavingTracks()
-	}
+	defer s.holdLibrary(func(l LibraryEvents) func() { return l.SavingTracks() })()
 	if remove {
 		action = "library.remove"
 		err = s.Client.LibraryRemove(ctx, list)
@@ -640,9 +649,7 @@ func (s *Service) CreatePlaylist(ctx context.Context, name, description string, 
 			return nil, err
 		}
 	}
-	if s.Library != nil {
-		s.Library.EditingPlaylist("")
-	}
+	defer s.holdLibrary(func(l LibraryEvents) func() { return l.EditingPlaylist("") })()
 	p, err := s.Client.CreatePlaylist(ctx, name, description, public)
 	if err != nil {
 		return nil, err
@@ -658,7 +665,7 @@ func (s *Service) CreatePlaylist(ctx context.Context, name, description string, 
 	}
 	var w Writer
 	if s.Library != nil {
-		w = s.Library.PlaylistCreated(ctx, p)
+		w = s.Library.PlaylistCreated(ctx, p, list, addErr == nil)
 	}
 	if err := s.audit(ctx, "playlist.create", "playlist", p.ID, map[string]any{"name": name}, w); err != nil {
 		return nil, err
@@ -685,9 +692,7 @@ func (s *Service) UpdatePlaylist(ctx context.Context, id string, name, descripti
 	if name != nil && strings.TrimSpace(*name) == "" {
 		return nil, domain.Invalid("name", "the name cannot be empty")
 	}
-	if s.Library != nil {
-		s.Library.EditingPlaylist(id)
-	}
+	defer s.holdLibrary(func(l LibraryEvents) func() { return l.EditingPlaylist(id) })()
 	if err := s.Client.UpdatePlaylist(ctx, id, name, description, public); err != nil {
 		return nil, err
 	}
@@ -720,9 +725,7 @@ func (s *Service) EditPlaylistItems(ctx context.Context, id string, uris []strin
 		return err
 	}
 	action := "playlist.add_items"
-	if s.Library != nil {
-		s.Library.EditingPlaylist(id)
-	}
+	defer s.holdLibrary(func(l LibraryEvents) func() { return l.EditingPlaylist(id) })()
 	if remove {
 		action = "playlist.remove_items"
 		err = s.Client.RemovePlaylistItems(ctx, id, list)

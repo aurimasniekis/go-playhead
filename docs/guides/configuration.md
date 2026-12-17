@@ -75,7 +75,7 @@ the audit log.
 | `import.max_upload_bytes` | `536870912` | Largest uploaded history export (512 MiB). |
 | `library.enabled` | `true` | Watch the liked songs and playlists and publish their changes as [events](pulse.md#library-events). Runs only while `events.pulse.enabled` is true. `false` turns it off: no library calls to Spotify, no library events. |
 | `library.interval` | `5m` | How often a check for changes made in other Spotify apps starts (`1m` to `24h`). Changes made through PlayHead are published at once. |
-| `library.playlists` | `owned` | Whose playlists' items are compared: `owned` (owned by the account, or collaborative), `all` (also followed playlists), or `off` (no playlist events at all). |
+| `library.playlists` | `owned` | Whose playlists' items are compared: `owned` (owned by the account, or collaborative), `all` (also followed playlists), or `off` (no playlist events at all, also for changes made through PlayHead; switching it back on takes a new baseline silently). A followed playlist whose items Spotify refuses (403 or 404) is asked for again only when it changes or after a day. |
 
 ### Sign-in
 

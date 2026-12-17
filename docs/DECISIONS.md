@@ -61,16 +61,28 @@ with the details an event needs) and compares Spotify's lists with it every `lib
   `owned` in the payload does. `updated` lists the `changed` fields with the `previous` values. Subject keys are
   lowercased because Pulse subjects must be; the payload carries the exact URI.
 - **Exactly once across both paths.** A change made through PlayHead is published in the transaction that audits it and
-  updates the baseline at the same time, so the check finds nothing new. A read that started before such a change is
-  thrown away and done again (a generation counter per list), so a stale read cannot publish it a second time or undo it.
+  updates the baseline at the same time, so the check finds nothing new. Such a change is marked in flight per list from
+  before the write is sent to Spotify until its event is written (or it failed): while it is, the check commits nothing
+  for that list (it ends and starts again after), and a read that started before or during it is thrown away and done
+  again (a generation counter per list, moved at both ends). So the check never compares Spotify's lists with a baseline
+  the change has not reached, and the writer's `+n copies` cannot be added on top of a copy the check already counted.
+  Liked songs work the same, so `detected_by` is right too. A playlist created through PlayHead is given its items
+  baseline in the same transaction (read back once; its snapshot id is left empty so the next check reads it again),
+  so edits made right after are published.
 - **No flood.** The baseline is taken silently on the first check and again whenever the connection changes (another
   account, or the same one connected anew, which changes `authorized_at`). Changes made while disconnected are lost on
   purpose: after weeks away they would arrive as a burst of stale news. A playlist's items at the time it appears are
   not sent as `items_added`.
 - **Cheap when nothing changed.** The liked songs are listed newest first, so additions are found by reading from the
-  top until a known track; if the count then adds up, nothing was removed. Otherwise the whole list is read, and every
-  track that seems gone is confirmed with Spotify's "contains" call before it is published, so a list that moved while
-  it was paged through cannot produce a false removal. Playlists are skipped while their `snapshot_id` is unchanged; a
+  top until a known track; if Spotify's total then equals the total it reported at the last full read plus the new
+  tracks, nothing was removed (the total is kept, not derived from the rows: Spotify's total can count entries it does
+  not list; a read that moved, or went on over a change through PlayHead, keeps no total, so the next check reads the
+  whole list). Otherwise the whole list is read, and every track that seems gone is confirmed with Spotify's "contains"
+  call before it is published, so a list that moved while it was paged through cannot produce a false removal; a
+  `contains` answer shorter than the question is an error (the check ends and tries again later), never a removal.
+  A read that is restarted by changes through PlayHead is restarted at most three times, and the silent baseline never
+  (it would not finish under a stream of likes): what a read writes is idempotent (a track already inserted or deleted
+  is no event) and every removal is confirmed. Playlists are skipped while their `snapshot_id` is unchanged; a
   changed one is read whole and, when it spans several pages, its snapshot is checked again so a mixed read is redone.
 - **Rate budget.** The check shares the client's background lane: one call per `spotify.background_interval`, held
   for two seconds after each user action and while Spotify is rate limiting. It is a step machine that keeps its progress in memory: a restart
@@ -79,6 +91,14 @@ with the details an event needs) and compares Spotify's lists with it every `lib
   Spotify removes every copy of a removed item, and the event says how many that were.
 - **Times.** `detected_at` is when PlayHead made or found the change; `added_at` is Spotify's time for additions.
   Removals and detail changes have no time at Spotify, which the contract says.
+- **Playlists off.** `library.playlists: off` publishes no playlist events, also not for changes made through PlayHead, and
+  forgets the playlists baseline: switching it back on takes a new one silently. The same goes for a playlist that stops
+  being watched (`owned` after `all`, or no longer owned): its items baseline is dropped.
+- **Unreadable playlists.** With `library.playlists: all` a followed playlist can answer its items with 403 or 404. One
+  that has no items baseline yet is remembered (in memory) and not asked for again until its snapshot id changes or a
+  day passes; one that was readable is asked again at the next check.
+- **Subject keys.** Keys are the lowercased ids, so two ids that differ only in case would share a key. Spotify ids are
+  base62 and the chance is negligible; the payload carries the exact URI, which consumers should use as the identity.
 - **Scopes.** Without `user-library-read` the liked songs are not checked, and without `playlist-read-private` the
   playlists are not; granting a scope means connecting again, which takes a new baseline.
 - **Only with events.** The check exists to publish events; it does not run while Pulse is off, and `library.enabled`

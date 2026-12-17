@@ -47,13 +47,14 @@ type state struct {
 	userID         string
 	authorizedAt   int64
 	likedReady     bool
+	likedTotal     int
 	playlistsReady bool
 }
 
 func loadState(ctx context.Context, q store.Execer) (*state, error) {
 	var s state
-	err := q.QueryRowContext(ctx, `SELECT spotify_user_id, authorized_at, liked_ready, playlists_ready FROM library_state WHERE id = 1`).
-		Scan(&s.userID, &s.authorizedAt, &s.likedReady, &s.playlistsReady)
+	err := q.QueryRowContext(ctx, `SELECT spotify_user_id, authorized_at, liked_ready, liked_total, playlists_ready FROM library_state WHERE id = 1`).
+		Scan(&s.userID, &s.authorizedAt, &s.likedReady, &s.likedTotal, &s.playlistsReady)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -75,14 +76,49 @@ func resetBaseline(ctx context.Context, tx *sql.Tx, now time.Time, a account) er
 	_, err := tx.ExecContext(ctx, `INSERT INTO library_state(id, spotify_user_id, authorized_at, liked_ready, playlists_ready, created_at, updated_at)
 		VALUES (1, ?, ?, 0, 0, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET spotify_user_id = excluded.spotify_user_id, authorized_at = excluded.authorized_at, liked_ready = 0,
-			playlists_ready = 0, liked_checked_at = NULL, playlists_checked_at = NULL, updated_at = excluded.updated_at, revision = revision + 1`,
+			liked_total = -1, playlists_ready = 0, liked_checked_at = NULL, playlists_checked_at = NULL, updated_at = excluded.updated_at, revision = revision + 1`,
 		a.userID, a.authorizedAt, ms, ms)
 	return err
 }
 
-func setLikedReady(ctx context.Context, tx *sql.Tx, now time.Time) error {
-	_, err := tx.ExecContext(ctx, `UPDATE library_state SET liked_ready = 1, liked_checked_at = ?, updated_at = ?, revision = revision + 1 WHERE id = 1`,
-		domain.MS(now), domain.MS(now))
+// setLikedReady marks the liked songs baseline taken; total is what Spotify
+// reported at the read.
+func setLikedReady(ctx context.Context, tx *sql.Tx, now time.Time, total int) error {
+	_, err := tx.ExecContext(ctx, `UPDATE library_state SET liked_ready = 1, liked_total = ?, liked_checked_at = ?, updated_at = ?,
+		revision = revision + 1 WHERE id = 1`, total, domain.MS(now), domain.MS(now))
+	return err
+}
+
+// adjustLikedTotal follows a change made through PlayHead in the total
+// Spotify reports (a total of -1, none, stays).
+func adjustLikedTotal(ctx context.Context, tx *sql.Tx, delta int) error {
+	if delta == 0 {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE library_state SET liked_total = liked_total + ? WHERE id = 1 AND liked_total >= 0`, delta)
+	return err
+}
+
+// resetPlaylists forgets the playlists baseline (the playlists are not
+// watched): taking it again later is silent.
+func resetPlaylists(ctx context.Context, tx *sql.Tx, now time.Time) error {
+	for _, q := range []string{`DELETE FROM library_playlist_items`, `DELETE FROM library_playlists`} {
+		if _, err := tx.ExecContext(ctx, q); err != nil {
+			return err
+		}
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE library_state SET playlists_ready = 0, playlists_checked_at = NULL, updated_at = ?, revision = revision + 1 WHERE id = 1`,
+		domain.MS(now))
+	return err
+}
+
+// clearItems forgets one playlist's items baseline (it is no longer
+// watched): taking it again later is silent.
+func clearItems(ctx context.Context, tx *sql.Tx, id string) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM library_playlist_items WHERE playlist_id = ?`, id); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE library_playlists SET items_ready = 0, snapshot_id = '', revision = revision + 1 WHERE id = ?`, id)
 	return err
 }
 
