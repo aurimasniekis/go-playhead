@@ -64,6 +64,7 @@ type queueIn struct {
 	Body struct {
 		URIs     []string `json:"uris" minItems:"1" maxItems:"20" doc:"Tracks or episodes to queue, in order."`
 		DeviceID string   `json:"device_id,omitempty" maxLength:"128" doc:"Spotify device id from list_devices. Omit to use the active device."`
+		Position string   `json:"position,omitempty" enum:"end,next" doc:"end (default): behind what is queued. next: in front of what you queued, so it plays first after the current item; the queue you had follows, in its original order. Spotify can only append, so next clears your queue and queues everything again (see clear_queue); it is refused when you have queued 20 or more items."`
 	}
 }
 
@@ -208,10 +209,15 @@ func (h *Control) Register(a *api.API) {
 			"other_device, not_playable, not_seen, unverified, spotify_error, not_sent). Check get_queue before retrying such an item, " +
 			"so it is not queued twice. Spotify's queue shows only the next 20 items: when the queue is longer and nothing is wrong " +
 			"with the device or the track, the call succeeds with status accepted_unverified and the items confirmed false with reason " +
-			"beyond_window. They are probably queued: do NOT add an accepted_unverified item again. Fails with no_active_device when no device is active.",
+			"beyond_window. They are probably queued: do NOT add an accepted_unverified item again. Fails with no_active_device when no device is active. " +
+			"With position next the items go in front of what you queued: Spotify only appends, so PlayHead clears your queue the way clear_queue does " +
+			"(the playing track stays at its position, a paused player stays paused, the tracker records nothing extra), adds the new items, " +
+			"adds your old items again in their original order and confirms all of them; the result has the new items, the restored ones and the queue read back. " +
+			"It is refused (queue_not_cleared, reason not_visible, nothing skipped or added) when you have queued 20 or more items. If putting the old items back fails, " +
+			"queue_not_confirmed lists them in details.not_restored: they are no longer queued, add them again. position next is not verified against the real Spotify.",
 		Tags: pb, Permission: auth.PermPlaybackControl, MCP: api.MCPWrite},
 		func(ctx context.Context, in *queueIn) (*struct{ Body *player.QueueResult }, error) {
-			return body(h.Svc.AddToQueue(ctx, in.Body.URIs, in.Body.DeviceID))
+			return body(h.Svc.AddToQueueAt(ctx, in.Body.URIs, in.Body.DeviceID, in.Body.Position))
 		})
 
 	api.Register(a, api.Op{ID: "clear-queue", Method: http.MethodDelete, Path: "/playback/queue", Summary: "Clear the queue",

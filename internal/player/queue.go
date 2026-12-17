@@ -62,7 +62,10 @@ type QueuedItem struct {
 // QueueResult is an add that was not shown to be dropped.
 type QueueResult struct {
 	Status string       `json:"status" enum:"queued,accepted_unverified" doc:"queued: every item was seen in Spotify's queue. accepted_unverified: Spotify accepted the add and nothing is wrong, but the queue is longer than the 20 items it shows, so the items (confirmed: false, reason beyond_window) cannot be seen; do not add them again. An add that is shown to be dropped is an error (queue_not_confirmed)."`
-	Items  []QueuedItem `json:"items"`
+	Items  []QueuedItem `json:"items" doc:"The items you asked to queue, in order."`
+	// Set for position next only.
+	Restored []QueuedItem `json:"restored,omitempty" doc:"position next only: the items that were queued before and were put back behind the new ones, in their original order."`
+	Queue    *Queue       `json:"queue,omitempty" doc:"position next only: the queue read back at the end, so the final order is visible: the new items first, then the restored ones. Absent when it could not be read."`
 }
 
 // NotQueuedError reports an add that Spotify accepted (or partly accepted)
@@ -71,6 +74,9 @@ type QueueResult struct {
 type NotQueuedError struct {
 	Items []QueuedItem
 	Cause error
+	// NotRestored (position next) are the items that were queued before and
+	// were removed to make room, and are not confirmed back in the queue.
+	NotRestored []Item
 }
 
 func (e *NotQueuedError) Error() string {
@@ -91,7 +97,24 @@ func (e *NotQueuedError) Error() string {
 	if first.Message != "" {
 		msg += ": " + first.Message
 	}
+	if note := e.RestoreNote(); note != "" {
+		msg += ". " + note
+	}
 	return msg
+}
+
+// RestoreNote says which of the user's queued items position next removed and
+// did not put back ("" when none).
+func (e *NotQueuedError) RestoreNote() string {
+	if len(e.NotRestored) == 0 {
+		return ""
+	}
+	var names []string
+	for _, it := range e.NotRestored {
+		names = append(names, fmt.Sprintf("%s (%s)", it.Name, it.URI))
+	}
+	return fmt.Sprintf("Play next removed your queued items to put the new ones first; these %d were not put back and are no longer in your queue: %s. Add them again with add_to_queue",
+		len(e.NotRestored), strings.Join(names, ", "))
 }
 
 func (e *NotQueuedError) Unwrap() error { return e.Cause }
@@ -107,6 +130,11 @@ func (s *Service) AddToQueue(ctx context.Context, uris []string, deviceID string
 	if err != nil {
 		return nil, err
 	}
+	return s.addList(ctx, list, deviceID)
+}
+
+// addList queues the URIs, in order, and confirms them.
+func (s *Service) addList(ctx context.Context, list []string, deviceID string) (*QueueResult, error) {
 	defer s.nudge()
 	before, err := s.Client.Queue(ctx)
 	if err != nil {

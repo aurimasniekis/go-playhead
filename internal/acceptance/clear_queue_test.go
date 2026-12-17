@@ -519,11 +519,29 @@ func TestClearQueueStops(t *testing.T) {
 			t.Fatalf("%+v", out)
 		}
 		m := out.Error.Message
-		if !strings.Contains(m, "spotify:track:X") || !strings.Contains(m, "spotify:track:A") || !strings.Contains(m, "was stopped at 1:01") {
+		if !strings.Contains(m, "spotify:track:X") || !strings.Contains(m, "spotify:track:A") || !strings.Contains(m, "was stopped at 1:01") || !strings.Contains(m, "is now the current item (paused)") {
 			t.Fatal(m)
 		}
 		if fake.Calls("PUT /me/player/pause") != pauses+1 {
 			t.Fatal("not paused again")
+		}
+	})
+
+	t.Run("a refused first skip moves nothing: no extra pause, no stop message", func(t *testing.T) {
+		e, fake := playlistEnv(t)
+		e.Admin.MustDo(http.MethodPost, "/playback/pause", map[string]any{}, http.StatusNoContent, nil)
+		addToQueue(t, e, "spotify:track:B")
+		fake.FailNext("POST /me/player/next", spotifytest.Failure{Status: http.StatusBadRequest, Message: "no"})
+		pauses := fake.Calls("PUT /me/player/pause")
+		out := notCleared(t, clearQueueCall(e), "skip_failed")
+		if len(out.Error.Details.Removed) != 0 || !out.Error.Details.MarkerMayRemain || strings.Contains(out.Error.Message, "was stopped") {
+			t.Fatalf("%+v", out)
+		}
+		if fake.Calls("PUT /me/player/pause") != pauses {
+			t.Fatal("paused again although nothing moved")
+		}
+		if uri, _, playing := progress(t, fake); uri != "spotify:track:A" || playing {
+			t.Fatalf("playback %s playing=%v", uri, playing)
 		}
 	})
 

@@ -72,6 +72,13 @@ export function useAddToQueue() {
   })
 }
 
+export function usePlayNext() {
+  return usePlayerCommand<string>({
+    request: (uri) => ({ path: '/playback/queue', body: { uris: [uri], position: 'next' } }),
+    success: 'Will play next.',
+  })
+}
+
 export function useSaveTrack() {
   return usePlayerCommand<string>({
     request: (uri) => ({ path: '/library/save', body: { uris: [uri] } }),

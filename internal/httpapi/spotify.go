@@ -166,12 +166,18 @@ func spotifyError(err error) *api.Error {
 // are kept (a 429 stays a 429 with retry_after_seconds).
 func notQueuedError(nq *player.NotQueuedError) *api.Error {
 	details := map[string]any{"items": nq.Items}
+	if len(nq.NotRestored) > 0 {
+		details["not_restored"] = nq.NotRestored
+	}
 	if nq.Cause != nil {
 		if inner := spotifyError(nq.Cause); inner != nil {
 			if d, ok := inner.ErrorBody.Error.Details.(map[string]any); ok {
 				for k, v := range d {
 					details[k] = v
 				}
+			}
+			if note := nq.RestoreNote(); note != "" {
+				inner.ErrorBody.Error.Message += ". " + note
 			}
 			return inner.WithDetails(details)
 		}

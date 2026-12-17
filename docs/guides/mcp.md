@@ -37,6 +37,16 @@ Spotify's own error, such as `spotify_rate_limited`), and `details.items` gives 
 | `unverified` | The queue could not be read to check (for example while Spotify rate limits PlayHead). |
 | `spotify_error`, `not_sent` | Spotify refused this add, or it was not sent because an earlier one failed. |
 
+`add_to_queue` takes an optional `position`: `end` (the default, as above) or `next`, which puts the items in front of
+what you queued. Spotify can only append, so `next` clears your queue the way `clear_queue` does (the playing track
+stays at its position, a paused player stays paused, the tracker records nothing extra), adds the new items, adds your
+old items again in their original order and confirms all of them. The result has `items` (the new ones), `restored`
+(the old ones) and `queue`, the queue read back, so the final order is visible. It is refused with
+`queue_not_cleared` (`reason` `not_visible`) when you have queued 20 or more items, before anything is skipped or added. If
+an old item cannot be put back the call fails with `queue_not_confirmed` and `details.not_restored` lists exactly those
+items: they are no longer queued, so add them again. Each skipped item is heard for a moment; see
+[Known limits](../../README.md#known-limits).
+
 An item that is not confirmed may still appear later: call `get_queue` before adding it again, so it is not queued
 twice.
 

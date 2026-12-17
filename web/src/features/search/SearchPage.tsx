@@ -1,11 +1,11 @@
 import * as React from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Bookmark, ListPlus, Play, Search as SearchIcon, X } from 'lucide-react'
+import { Bookmark, ListPlus, ListStart, Play, Search as SearchIcon, X } from 'lucide-react'
 import { PageContainer, PageHeader } from '@/components/shell/PageHeader'
 import { IconButton } from '@/components/ui/button'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/feedback'
 import { Input } from '@/components/ui/input'
-import { useAddToQueue, usePlay, useSaveTrack } from '@/features/playback/commands'
+import { useAddToQueue, usePlay, usePlayNext, useSaveTrack } from '@/features/playback/commands'
 import { TrackList, TrackRow } from '@/features/playback/TrackRow'
 import { searchQuery } from '@/lib/api/queries'
 import { useDebouncedValue } from '@/lib/debounce'
@@ -23,6 +23,7 @@ export function SearchPage({ initialQuery = '' }: { initialQuery?: string }) {
   const res = useQuery({ ...searchQuery(q), enabled: canRead && q.length > 0 })
   const play = usePlay()
   const queue = useAddToQueue()
+  const playNext = usePlayNext()
   const save = useSaveTrack()
   const inputRef = React.useRef<HTMLInputElement>(null)
 
@@ -99,6 +100,7 @@ export function SearchPage({ initialQuery = '' }: { initialQuery?: string }) {
                       <>
                         {playButton(`Play ${t.name}`, { uris: [t.uri] })}
                         {canControl && <IconButton label={`Add ${t.name} to the queue`} icon={<ListPlus />} onClick={() => queue.mutate(t.uri)} disabled={queue.isPending} tooltipSide="left" />}
+                        {canControl && <IconButton label={`Play ${t.name} next`} icon={<ListStart />} onClick={() => playNext.mutate(t.uri)} disabled={playNext.isPending} tooltipSide="left" />}
                         {canSave && <IconButton label={`Save ${t.name} to your library`} icon={<Bookmark />} onClick={() => save.mutate(t.uri)} disabled={save.isPending} tooltipSide="left" />}
                       </>
                     }

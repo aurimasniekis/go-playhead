@@ -8,6 +8,15 @@ generated from Conventional Commits by the release workflow.
 
 ### Added
 
+- `add_to_queue` (MCP and `POST /api/v1/playback/queue`) takes an optional `position`: `end` (the default, unchanged) or
+  `next`, which puts the items in front of what you queued ("play next"). Spotify only appends, so `next` is built on
+  `clear_queue`: it clears your queue, adds the new items, adds your old items again in their original order and confirms
+  all of them; the result lists the new items, the restored ones and the queue read back. The playing track keeps its
+  position, a paused player stays paused and the tracker records nothing extra. It is refused (`queue_not_cleared`,
+  `not_visible`) when 20 or more items are queued, before anything is changed, and when an old item cannot be put back
+  the error names it (`details.not_restored`). The web search page has a "Play next" button beside "Add to queue". Not
+  verified against the real Spotify.
+
 - `clear_queue` (MCP, and `DELETE /api/v1/playback/queue`) removes the items you queued and reads the queue back.
   Spotify has no clear-queue call, so PlayHead queues the playing track once more as a marker (Spotify puts an add
   after the user's queued items and before the album's or playlist's), reads where it lands to count the queued items,
