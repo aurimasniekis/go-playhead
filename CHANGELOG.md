@@ -6,6 +6,12 @@ generated from Conventional Commits by the release workflow.
 
 ## [Unreleased]
 
+### Fixed
+
+- Library events: a removal of a liked song that was confirmed before a change through PlayHead is confirmed again when
+  the check carries on over that change, so a song liked again through PlayHead meanwhile is no longer reported
+  removed and then saved by the check.
+
 ### Added
 
 - Library change events: `playhead.library.track_saved.v1` and `track_removed.v1` for the liked songs, and

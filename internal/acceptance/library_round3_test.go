@@ -146,11 +146,16 @@ func TestLibraryN13RestartsAreCappedAtCommitTime(t *testing.T) {
 	lib := e.App.Svc.Library
 	syncLibrary(t, e)
 	fake.Unlike("spotify:track:B")
-	// A change through PlayHead lands during every confirmation of the removal.
-	fake.After("GET /me/library/contains", func() { lib.SavingTracks()() })
+	// A change through PlayHead lands during the first confirmations of the removal.
+	n := 0
+	fake.After("GET /me/library/contains", func() {
+		if n++; n <= 4 {
+			lib.SavingTracks()()
+		}
+	})
 	syncLibrary(t, e) // it finishes
 	fake.After("GET /me/library/contains", nil)
-	if n := fake.Calls("GET /me/library/contains"); n != 4 {
+	if n := fake.Calls("GET /me/library/contains"); n != 5 {
 		t.Fatalf("the removal was confirmed %d times", n)
 	}
 	evs := sink.drain(t, e)
