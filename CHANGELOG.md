@@ -6,6 +6,8 @@ generated from Conventional Commits by the release workflow.
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-20
+
 ### Fixed
 
 - A 429 from Spotify on a background call (metadata enrichment, the library check) now holds only the background
@@ -242,7 +244,8 @@ the [README](README.md).
 - The release archives include the guides.
 - The release workflow pins GoReleaser to an exact version.
 
-[Unreleased]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.6...HEAD
+[Unreleased]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.7...HEAD
+[0.1.7]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.3...v0.1.4
