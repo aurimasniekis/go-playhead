@@ -280,9 +280,10 @@ func TestSpotifyRateLimitGate(t *testing.T) {
 		t.Fatalf("first: %v", err)
 	}
 	calls := fake.Calls("GET /me")
-	// While the gate is closed nothing reaches Spotify, on any lane.
-	if _, err := client.Me(ctx, spotify.LanePoller); !spotify.IsStatus(err, 429) {
-		t.Fatalf("poller during gate: %v", err)
+	// While the interactive gate is closed nothing reaches Spotify on the
+	// interactive and background lanes; the poller keeps tracking.
+	if _, err := client.Me(ctx, spotify.LaneInteractive); !spotify.IsStatus(err, 429) {
+		t.Fatalf("interactive during gate: %v", err)
 	}
 	if _, err := client.Me(ctx, spotify.LaneBackground); !errors.Is(err, spotify.ErrBusy) {
 		t.Fatalf("background during gate: %v", err)
@@ -290,8 +291,11 @@ func TestSpotifyRateLimitGate(t *testing.T) {
 	if fake.Calls("GET /me") != calls {
 		t.Fatal("calls were sent while rate limited")
 	}
-	e.Clock.Advance(31 * time.Second)
 	if _, err := client.Me(ctx, spotify.LanePoller); err != nil {
+		t.Fatalf("poller during an interactive gate: %v", err)
+	}
+	e.Clock.Advance(31 * time.Second)
+	if _, err := client.Me(ctx, spotify.LaneInteractive); err != nil {
 		t.Fatalf("after the gate: %v", err)
 	}
 	// Background calls are spaced and yield to interactive ones.

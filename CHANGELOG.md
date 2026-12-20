@@ -18,6 +18,17 @@ generated from Conventional Commits by the release workflow.
   before a hold ends.
 - `Retry-After` given as an HTTP date is read too; every 429 is logged with `retry_after_s`.
 
+- A 429 on a user or agent action (including the library check's paged reads and MCP bursts) now holds only the
+  interactive and background lanes; the tracker's poller is held only by its own 429.
+- Saving a rate-limit hold is serialized and writes the current state, so concurrent changes can no longer leave an
+  older hold in the database.
+- Metadata enrichment no longer counts a lookup that was never sent (no account connected, Spotify not configured,
+  reconnect needed) against the hourly budget.
+
+### Added
+
+- `playhead admin spotify clear-hold` forgets the kept Spotify rate-limit holds (run it with PlayHead stopped).
+
 ### Changed
 
 - Metadata enrichment is paced on its own: one lookup per `spotify.enrich_interval` (new, default `30s`) and at most

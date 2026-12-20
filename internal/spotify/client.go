@@ -39,10 +39,12 @@ const (
 // Lanes lists every lane.
 var Lanes = []Lane{LanePoller, LaneInteractive, LaneBackground}
 
-// Hold rules. A 429 on the background lane holds only that lane, so a
-// background job can never stop tracking or user actions; a 429 on the poller
-// or interactive lane holds every lane, because Spotify then refuses the calls
-// that matter most and background work must not add to them.
+// Hold rules. A 429 on the background lane holds only that lane, and a 429 on
+// the interactive lane holds the interactive and background lanes, so neither
+// a background job nor a burst of user or agent calls (the library check's
+// paged reads, an MCP client) can stop tracking. A 429 on the poller lane holds
+// every lane, because Spotify then refuses the calls that matter most and
+// everything else must not add to them.
 const (
 	// QuotaBackoff is the extra background hold after the first quota 429
 	// (QUOTA_EXCEEDED, or a Retry-After of QuotaRetryAfter or more); it
@@ -159,12 +161,17 @@ type Client struct {
 	Log *slog.Logger
 	// OnHold, when set, is told each change of a lane's hold (a new hold, or
 	// the strikes cleared), outside the client's lock, so it can be kept
-	// across restarts (see Restore).
+	// across restarts (see Restore). Calls are serialized and carry the
+	// lane's state as it is when the call is made, so the last one always
+	// holds the latest state.
 	OnHold func(ctx context.Context, lane Lane, h Hold)
 
 	tokMu   sync.Mutex
 	access  string
 	expires time.Time
+
+	// saveMu serializes OnHold calls (see persist).
+	saveMu sync.Mutex
 
 	mu              sync.Mutex
 	holds           holds
@@ -353,12 +360,16 @@ type laneHold struct {
 }
 
 // hold records Spotify's 429 on a lane: the background lane holds itself for
-// Retry-After plus the quota back-off; the poller and interactive lanes hold
-// every lane for Retry-After.
+// Retry-After plus the quota back-off; the interactive lane holds itself and
+// the background lane for Retry-After; the poller lane holds every lane.
 func (c *Client) hold(ctx context.Context, lane Lane, e *Error) {
 	now := c.now()
 	var changed []laneHold
 	var backoff time.Duration
+	affected := Lanes
+	if lane == LaneInteractive {
+		affected = []Lane{LaneInteractive, LaneBackground}
+	}
 	c.mu.Lock()
 	if lane == LaneBackground {
 		h := c.holds[LaneBackground]
@@ -373,7 +384,7 @@ func (c *Client) hold(ctx context.Context, lane Lane, e *Error) {
 		changed = append(changed, laneHold{LaneBackground, h})
 	} else {
 		until := now.Add(e.RetryAfter)
-		for _, l := range Lanes {
+		for _, l := range affected {
 			if until.After(c.holds[l].Until) {
 				c.holds[l].Until = until
 				changed = append(changed, laneHold{l, c.holds[l]})
@@ -387,7 +398,7 @@ func (c *Client) hold(ctx context.Context, lane Lane, e *Error) {
 				"retry_after_s", seconds(e.RetryAfter), "backoff_s", seconds(backoff), "strikes", ch.hold.Strikes,
 				"hold_until", ch.hold.Until.UTC().Format(time.RFC3339))
 		}
-		c.notify(ctx, ch.lane, ch.hold)
+		c.persist(ctx, ch.lane)
 	}
 }
 
@@ -405,13 +416,22 @@ func (c *Client) succeeded(ctx context.Context, lane Lane) {
 	h.Strikes = 0
 	c.holds[LaneBackground] = h
 	c.mu.Unlock()
-	c.notify(ctx, LaneBackground, h)
+	c.persist(ctx, LaneBackground)
 }
 
-func (c *Client) notify(ctx context.Context, lane Lane, h Hold) {
-	if c.OnHold != nil {
-		c.OnHold(context.WithoutCancel(ctx), lane, h)
+// persist hands the lane's current hold to OnHold. The saves are serialized and
+// the hold is read once the save's turn has come, so concurrent changes cannot
+// leave an older snapshot as the last one saved.
+func (c *Client) persist(ctx context.Context, lane Lane) {
+	if c.OnHold == nil {
+		return
 	}
+	c.saveMu.Lock()
+	defer c.saveMu.Unlock()
+	c.mu.Lock()
+	h := c.holds[lane]
+	c.mu.Unlock()
+	c.OnHold(context.WithoutCancel(ctx), lane, h)
 }
 
 // seconds rounds d up to whole seconds.

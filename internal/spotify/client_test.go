@@ -133,8 +133,74 @@ func TestBackgroundHoldLeavesPollerAndInteractive(t *testing.T) {
 	}
 }
 
-func TestForegroundHoldHoldsEveryLane(t *testing.T) {
-	for _, lane := range []Lane{LanePoller, LaneInteractive} {
+func TestInteractiveHoldLeavesPoller(t *testing.T) {
+	e := newLaneEnv(t)
+	e.fail429("/me", "30", "")
+	if err := e.get(LaneInteractive, "/me"); !IsStatus(err, http.StatusTooManyRequests) {
+		t.Fatalf("429: %v", err)
+	}
+	want := e.now.Add(30 * time.Second)
+	for _, l := range []Lane{LaneInteractive, LaneBackground} {
+		if got := e.c.GateUntil(l); !got.Equal(want) {
+			t.Fatalf("%s held until %s, want %s", l, got, want)
+		}
+	}
+	if got := e.c.GateUntil(LanePoller); !got.IsZero() {
+		t.Fatalf("poller held until %s by an interactive 429", got)
+	}
+	if err := e.get(LanePoller, "/me/player"); err != nil {
+		t.Fatalf("poller after an interactive 429: %v", err)
+	}
+	if err := e.get(LaneInteractive, "/me"); !IsStatus(err, http.StatusTooManyRequests) {
+		t.Fatalf("interactive during its hold: %v", err)
+	}
+}
+
+// TestHoldSavesLandInOrder: concurrent changes must leave the latest state as
+// the last one saved.
+func TestHoldSavesLandInOrder(t *testing.T) {
+	e := newLaneEnv(t)
+	var mu sync.Mutex
+	var saved []Hold
+	e.c.OnHold = func(_ context.Context, lane Lane, h Hold) {
+		if lane != LaneBackground {
+			return
+		}
+		time.Sleep(time.Millisecond) // widen the window between a change and its save
+		mu.Lock()
+		saved = append(saved, h)
+		mu.Unlock()
+	}
+	var wg sync.WaitGroup
+	for i := range 20 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			e.c.hold(context.Background(), LaneBackground, &Error{Status: 429, Reason: "QUOTA_EXCEEDED", RetryAfter: time.Duration(i+1) * time.Second})
+		}()
+	}
+	wg.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	if len(saved) != 20 {
+		t.Fatalf("%d saves", len(saved))
+	}
+	last := saved[len(saved)-1]
+	e.c.mu.Lock()
+	cur := e.c.holds[LaneBackground]
+	e.c.mu.Unlock()
+	if last != cur {
+		t.Fatalf("last save %+v, current %+v", last, cur)
+	}
+	for i := 1; i < len(saved); i++ {
+		if saved[i].Strikes < saved[i-1].Strikes || saved[i].Until.Before(saved[i-1].Until) {
+			t.Fatalf("save %d went back: %+v after %+v", i, saved[i], saved[i-1])
+		}
+	}
+}
+
+func TestPollerHoldHoldsEveryLane(t *testing.T) {
+	for _, lane := range []Lane{LanePoller} {
 		t.Run(lane.String(), func(t *testing.T) {
 			e := newLaneEnv(t)
 			e.fail429("/me", "30", "")
@@ -204,6 +270,31 @@ func TestQuotaBackoffGrowsAndResets(t *testing.T) {
 	}
 	if len(e.holds) == 0 || e.holds[0].Strikes != 1 {
 		t.Fatalf("OnHold calls %+v", e.holds)
+	}
+}
+
+// TestRestoreNeverShortensALiveHold: a hold the client already has wins over a
+// shorter or milder one kept from before.
+func TestRestoreNeverShortensALiveHold(t *testing.T) {
+	e := newLaneEnv(t)
+	e.fail429("/tracks/x", "60", "QUOTA_EXCEEDED")
+	_ = e.get(LaneBackground, "/tracks/x")
+	live := e.c.GateUntil(LaneBackground)
+	e.c.Restore(LaneBackground, Hold{Until: e.now.Add(time.Second)})
+	e.c.Restore(LaneBackground, Hold{})
+	if got := e.c.GateUntil(LaneBackground); !got.Equal(live) {
+		t.Fatalf("hold went from %s to %s", live, got)
+	}
+	e.c.mu.Lock()
+	strikes := e.c.holds[LaneBackground].Strikes
+	e.c.mu.Unlock()
+	if strikes != 1 {
+		t.Fatalf("strikes %d, want 1", strikes)
+	}
+	// A longer kept hold does extend it.
+	e.c.Restore(LaneBackground, Hold{Until: live.Add(time.Hour), Strikes: 3})
+	if got := e.c.GateUntil(LaneBackground); !got.Equal(live.Add(time.Hour)) {
+		t.Fatalf("longer hold not restored: %s", got)
 	}
 }
 

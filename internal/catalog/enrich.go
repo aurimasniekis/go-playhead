@@ -30,7 +30,7 @@ type Enricher struct {
 	PerRun int
 	// Every is the shortest time between two lookups, and PerHour the most
 	// lookups in any hour (0: no limit). A lookup the client held back
-	// (ErrBusy) does not count. The budget is kept in memory.
+	// (ErrBusy), or that was never sent (no account, not configured, reconnect needed), does not count. The budget is kept in memory.
 	Every   time.Duration
 	PerHour int
 	// OnBacklog, when set, is told at the start of each run how many tracks
@@ -72,7 +72,10 @@ func (e *Enricher) get(ctx context.Context, path string, out any) (bool, error) 
 		return false, errBudget
 	}
 	found, err := e.Get(ctx, path, out)
-	if !errors.Is(err, spotify.ErrBusy) {
+	// A call that was never sent (held back, or no account to call as) does
+	// not count against the budget.
+	if !errors.Is(err, spotify.ErrBusy) && !errors.Is(err, spotify.ErrNotConnected) &&
+		!errors.Is(err, spotify.ErrNotConfigured) && !errors.Is(err, spotify.ErrReauthRequired) {
 		e.spent(now)
 	}
 	return found, err

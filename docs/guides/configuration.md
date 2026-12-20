@@ -59,6 +59,9 @@ the audit log.
 
 ### Spotify and tracking
 
+Spotify's rate-limit holds are kept in the database across restarts. To end a hold early, stop PlayHead and run
+`playhead admin spotify clear-hold` ([Decisions](../DECISIONS.md#spotify-rate-limits-hold-one-lane)).
+
 | Key | Default | |
 |---|---|---|
 | `spotify.client_id` and the secret | empty | The Spotify app ([Spotify app setup](spotify-app.md)). Empty disables Spotify. |
