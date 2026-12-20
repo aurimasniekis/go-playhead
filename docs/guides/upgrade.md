@@ -39,6 +39,17 @@ Stop PlayHead, put the previous binary or image back, and restore the database f
 `.pre-<version>.bak` file, or your own backup ([Backup and restore](backup.md)). The repository's `migrations/main` directory
 also has a `_down.sql` partner for each migration as a manual rollback script; PlayHead itself never runs them.
 
+## Notes for particular versions
+
+### Paced enrichment
+
+From the release after 0.1.6, the metadata of tracks known only by name (after a history import) is looked up at most
+once per `spotify.enrich_interval` (default `30s`) and `spotify.enrich_per_hour` (default `20`) times an hour, so a
+large import is completed slowly: about 480 tracks a day, the most played first. Imported plays are listed and counted
+from the start; only their album art, artists' pictures and track lengths fill in over the days. `/metrics` shows
+how many tracks wait (`playhead_metadata_enrich_backlog`). Raise the two settings only if you know your Spotify app's
+quota allows it: going faster is what made Spotify refuse calls for a day ([Decisions](../DECISIONS.md#spotify-rate-limits-hold-one-lane)).
+
 ## Versions
 
 Versions follow Semantic Versioning, and the changelog lists what changed in each. The API lives under `/api/v1` and event types carry a version: event fields are only added, and a breaking change to an

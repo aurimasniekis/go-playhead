@@ -135,6 +135,10 @@ Not verified:
 By design or by Spotify's limits:
 
 - One Spotify account per instance.
+- After a large history import, the tracks' details (album art, lengths, artists' pictures) fill in slowly: about 480
+  tracks a day with the default `spotify.enrich_interval` and `spotify.enrich_per_hour`. Spotify's quota is not
+  documented; the defaults are set from one observed refusal and may need tuning
+  ([why](docs/DECISIONS.md#spotify-rate-limits-hold-one-lane)).
 - Playback is polled (every 5 s while playing), not pushed. A play shorter than the gap between two polls can be
   missed; a seek between polls is estimated. Such plays are marked uncertain.
 - While PlayHead is down or Spotify is unreachable, plays are recovered from Spotify's recently-played list: at most

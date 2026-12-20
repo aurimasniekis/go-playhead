@@ -1,6 +1,7 @@
 // Package spotify is PlayHead's client for the Spotify Web API: OAuth token
-// exchange and refresh, one shared rate-limit gate, and typed calls. It holds
-// no database; the refresh token comes from a TokenStore.
+// exchange and refresh, a rate-limit hold per lane, and typed calls. It holds
+// no database; the refresh token comes from a TokenStore, and holds are handed
+// to OnHold to be kept.
 package spotify
 
 import (
@@ -24,16 +25,44 @@ type Lane int
 
 // Lanes.
 const (
-	// LanePoller is the playback poller: never delayed, fails fast while
-	// the gate is closed.
+	// LanePoller is the playback poller (and the recently played
+	// reconcile): never delayed, fails fast while its lane is held.
 	LanePoller Lane = iota
-	// LaneInteractive is a user or agent action: fails fast while the gate
-	// is closed, and holds background work back for a moment.
+	// LaneInteractive is a user or agent action: fails fast while its lane
+	// is held, and holds background work back for a moment.
 	LaneInteractive
-	// LaneBackground is enrichment and reconciliation: spaced out, and
-	// refused (ErrBusy) while the gate is closed or users are active.
+	// LaneBackground is metadata enrichment and the library check: spaced
+	// out, and refused (ErrBusy) while its lane is held or users are active.
 	LaneBackground
 )
+
+// Lanes lists every lane.
+var Lanes = []Lane{LanePoller, LaneInteractive, LaneBackground}
+
+// Hold rules. A 429 on the background lane holds only that lane, so a
+// background job can never stop tracking or user actions; a 429 on the poller
+// or interactive lane holds every lane, because Spotify then refuses the calls
+// that matter most and background work must not add to them.
+const (
+	// QuotaBackoff is the extra background hold after the first quota 429
+	// (QUOTA_EXCEEDED, or a Retry-After of QuotaRetryAfter or more); it
+	// doubles with each quota 429 that follows without a successful
+	// background call in between, up to QuotaBackoffMax.
+	QuotaBackoff    = 15 * time.Minute
+	QuotaBackoffMax = 24 * time.Hour
+	// QuotaRetryAfter is the Retry-After from which a 429 counts as a quota
+	// refusal even without the QUOTA_EXCEEDED reason.
+	QuotaRetryAfter = 10 * time.Minute
+)
+
+// Hold is a lane's rate-limit hold.
+type Hold struct {
+	// Until is when the lane may call Spotify again (zero: never held).
+	Until time.Time
+	// Strikes counts quota 429s on the lane since its last successful call
+	// (background lane only); it sets the back-off.
+	Strikes int
+}
 
 func (l Lane) String() string {
 	switch l {
@@ -106,6 +135,9 @@ type Config struct {
 	BackgroundEvery time.Duration
 }
 
+// lane holds are indexed by Lane.
+type holds [3]Hold
+
 // Configured reports whether the client credentials are set.
 func (c Config) Configured() bool { return c.ClientID != "" && c.ClientSecret != "" }
 
@@ -122,15 +154,20 @@ type Client struct {
 	// lane, method, path, Spotify's status and reason, the duration, and the
 	// uri and device_id query parameters when the call has them. Never a
 	// token. Commands (anything but a GET) and
-	// failed calls log at info, successful reads at debug.
+	// failed calls log at info, successful reads at debug. A 429 adds
+	// retry_after_s, and a new hold logs spotify.hold.
 	Log *slog.Logger
+	// OnHold, when set, is told each change of a lane's hold (a new hold, or
+	// the strikes cleared), outside the client's lock, so it can be kept
+	// across restarts (see Restore).
+	OnHold func(ctx context.Context, lane Lane, h Hold)
 
 	tokMu   sync.Mutex
 	access  string
 	expires time.Time
 
 	mu              sync.Mutex
-	gateUntil       time.Time
+	holds           holds
 	lastInteractive time.Time
 	lastBackground  time.Time
 }
@@ -249,16 +286,16 @@ func (c *Client) accessToken(ctx context.Context, force bool) (string, error) {
 	return c.access, nil
 }
 
-// admit applies the gate and lane rules before a call.
+// admit applies the lane's hold and the lane rules before a call.
 func (c *Client) admit(lane Lane) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := c.now()
-	if now.Before(c.gateUntil) {
+	if until := c.holds[lane].Until; now.Before(until) {
 		if lane == LaneBackground {
 			return ErrBusy
 		}
-		return &Error{Status: http.StatusTooManyRequests, Reason: "RATE_LIMITED", Message: "Spotify asked PlayHead to slow down", RetryAfter: c.gateUntil.Sub(now)}
+		return &Error{Status: http.StatusTooManyRequests, Reason: "RATE_LIMITED", Message: "Spotify asked PlayHead to slow down", RetryAfter: until.Sub(now)}
 	}
 	switch lane {
 	case LaneInteractive:
@@ -272,14 +309,114 @@ func (c *Client) admit(lane Lane) error {
 	return nil
 }
 
-// GateUntil is when calls may resume after a 429 (zero when open).
-func (c *Client) GateUntil() time.Time {
+// GateUntil is when the lane may call Spotify again after a 429 (zero when
+// it is open).
+func (c *Client) GateUntil(lane Lane) time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.now().Before(c.gateUntil) {
-		return c.gateUntil
+	if until := c.holds[lane].Until; c.now().Before(until) {
+		return until
 	}
 	return time.Time{}
+}
+
+// Restore puts back a hold kept from before a restart. It never shortens a
+// hold the client already has.
+func (c *Client) Restore(lane Lane, h Hold) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	cur := &c.holds[lane]
+	if h.Until.After(cur.Until) {
+		cur.Until = h.Until
+	}
+	cur.Strikes = max(cur.Strikes, h.Strikes)
+}
+
+// isQuota reports whether a 429 is a quota refusal rather than a short burst
+// limit.
+func isQuota(e *Error) bool {
+	return e.Reason == "QUOTA_EXCEEDED" || strings.Contains(strings.ToLower(e.Message), "quota") || e.RetryAfter >= QuotaRetryAfter
+}
+
+// quotaBackoff is the extra hold after the n-th quota 429 in a row.
+func quotaBackoff(n int) time.Duration {
+	if n < 1 {
+		return 0
+	}
+	d := QuotaBackoff << min(n-1, 10)
+	return min(d, QuotaBackoffMax)
+}
+
+type laneHold struct {
+	lane Lane
+	hold Hold
+}
+
+// hold records Spotify's 429 on a lane: the background lane holds itself for
+// Retry-After plus the quota back-off; the poller and interactive lanes hold
+// every lane for Retry-After.
+func (c *Client) hold(ctx context.Context, lane Lane, e *Error) {
+	now := c.now()
+	var changed []laneHold
+	var backoff time.Duration
+	c.mu.Lock()
+	if lane == LaneBackground {
+		h := c.holds[LaneBackground]
+		if isQuota(e) {
+			h.Strikes++
+			backoff = quotaBackoff(h.Strikes)
+		}
+		if until := now.Add(e.RetryAfter + backoff); until.After(h.Until) {
+			h.Until = until
+		}
+		c.holds[LaneBackground] = h
+		changed = append(changed, laneHold{LaneBackground, h})
+	} else {
+		until := now.Add(e.RetryAfter)
+		for _, l := range Lanes {
+			if until.After(c.holds[l].Until) {
+				c.holds[l].Until = until
+				changed = append(changed, laneHold{l, c.holds[l]})
+			}
+		}
+	}
+	c.mu.Unlock()
+	for _, ch := range changed {
+		if c.Log != nil {
+			c.Log.WarnContext(ctx, "spotify.hold", "lane", ch.lane.String(), "cause_lane", lane.String(), "reason", e.Reason,
+				"retry_after_s", seconds(e.RetryAfter), "backoff_s", seconds(backoff), "strikes", ch.hold.Strikes,
+				"hold_until", ch.hold.Until.UTC().Format(time.RFC3339))
+		}
+		c.notify(ctx, ch.lane, ch.hold)
+	}
+}
+
+// succeeded clears the background strikes after a call that worked.
+func (c *Client) succeeded(ctx context.Context, lane Lane) {
+	if lane != LaneBackground {
+		return
+	}
+	c.mu.Lock()
+	h := c.holds[LaneBackground]
+	if h.Strikes == 0 {
+		c.mu.Unlock()
+		return
+	}
+	h.Strikes = 0
+	c.holds[LaneBackground] = h
+	c.mu.Unlock()
+	c.notify(ctx, LaneBackground, h)
+}
+
+func (c *Client) notify(ctx context.Context, lane Lane, h Hold) {
+	if c.OnHold != nil {
+		c.OnHold(context.WithoutCancel(ctx), lane, h)
+	}
+}
+
+// seconds rounds d up to whole seconds.
+func seconds(d time.Duration) int64 {
+	return int64((d + time.Second - 1) / time.Second)
 }
 
 func (c *Client) report(lane Lane, outcome string) {
@@ -288,15 +425,30 @@ func (c *Client) report(lane Lane, outcome string) {
 	}
 }
 
+// retryAfter reads a 429's Retry-After: delay seconds or an HTTP date. A
+// missing or unreadable value counts as 5 s.
 func retryAfter(resp *http.Response) time.Duration {
 	if resp.StatusCode != http.StatusTooManyRequests {
 		return 0
 	}
-	n, err := strconv.Atoi(strings.TrimSpace(resp.Header.Get("Retry-After")))
-	if err != nil || n < 1 {
-		n = 5
+	return parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())
+}
+
+func parseRetryAfter(v string, now time.Time) time.Duration {
+	const fallback = 5 * time.Second
+	v = strings.TrimSpace(v)
+	if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+		if n < 1 {
+			return fallback
+		}
+		return time.Duration(min(n, int64(30*24*time.Hour/time.Second))) * time.Second
 	}
-	return time.Duration(n) * time.Second
+	if t, err := http.ParseTime(v); err == nil {
+		if d := t.Sub(now).Round(time.Second); d >= time.Second {
+			return d
+		}
+	}
+	return fallback
 }
 
 // Do calls the Web API. body is JSON-encoded when not nil; out is decoded
@@ -325,10 +477,13 @@ func (c *Client) Do(ctx context.Context, lane Lane, method, path string, q url.V
 		if attempt == 0 && IsStatus(err, http.StatusUnauthorized) {
 			continue // the access token was revoked early: refresh once
 		}
+		var se *Error
 		switch {
 		case err == nil:
+			c.succeeded(ctx, lane)
 			c.report(lane, "ok")
-		case IsStatus(err, http.StatusTooManyRequests):
+		case errors.As(err, &se) && se.Status == http.StatusTooManyRequests:
+			c.hold(ctx, lane, se)
 			c.report(lane, "rate_limited")
 		default:
 			c.report(lane, "error")
@@ -372,6 +527,9 @@ func (c *Client) logCall(ctx context.Context, lane Lane, method, path string, q 
 		var se *Error
 		if errors.As(err, &se) {
 			attrs = append(attrs, "reason", se.Reason, "message", se.Message)
+			if se.RetryAfter > 0 {
+				attrs = append(attrs, "retry_after_s", seconds(se.RetryAfter))
+			}
 		} else {
 			attrs = append(attrs, "err", errText(err))
 		}
@@ -446,13 +604,6 @@ func (c *Client) send(ctx context.Context, tok, method, path string, q url.Value
 	}
 	if json.Unmarshal(raw, &wire) == nil {
 		e.Message, e.Reason = wire.Error.Message, wire.Error.Reason
-	}
-	if e.Status == http.StatusTooManyRequests {
-		c.mu.Lock()
-		if until := c.now().Add(e.RetryAfter); until.After(c.gateUntil) {
-			c.gateUntil = until
-		}
-		c.mu.Unlock()
 	}
 	return false, e
 }

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/aurimasniekis/go-playhead/internal/domain"
@@ -20,18 +21,74 @@ const maxAttempts = 5
 // imported history, the artists' pictures and genres, and the names of
 // playlists playback started from. It asks Spotify for one item at a time on
 // the background lane, the most played first, and stops as soon as the client
-// says it is busy.
+// says it is busy or its own budget (Every, PerHour) is spent.
 type Enricher struct {
 	domain.Deps
 	Get func(ctx context.Context, path string, out any) (found bool, err error)
 	Log *slog.Logger
 	// PerRun bounds the lookups of one run.
 	PerRun int
+	// Every is the shortest time between two lookups, and PerHour the most
+	// lookups in any hour (0: no limit). A lookup the client held back
+	// (ErrBusy) does not count. The budget is kept in memory.
+	Every   time.Duration
+	PerHour int
+	// OnBacklog, when set, is told at the start of each run how many tracks
+	// wait for metadata.
+	OnBacklog func(n int)
+
+	mu     sync.Mutex
+	recent []time.Time // lookups sent in the last hour, oldest first
+}
+
+// errBudget stops a run when the enrichment budget is spent.
+var errBudget = errors.New("the metadata lookup budget is spent for now")
+
+// allow reports whether a lookup may be sent now.
+func (e *Enricher) allow(now time.Time) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	cut := 0
+	for cut < len(e.recent) && now.Sub(e.recent[cut]) >= time.Hour {
+		cut++
+	}
+	e.recent = e.recent[cut:]
+	if n := len(e.recent); n > 0 && e.Every > 0 && now.Sub(e.recent[n-1]) < e.Every {
+		return false
+	}
+	return e.PerHour <= 0 || len(e.recent) < e.PerHour
+}
+
+func (e *Enricher) spent(at time.Time) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.recent = append(e.recent, at)
+}
+
+// get is Get within the budget.
+func (e *Enricher) get(ctx context.Context, path string, out any) (bool, error) {
+	now := e.Clock.Now()
+	if !e.allow(now) {
+		return false, errBudget
+	}
+	found, err := e.Get(ctx, path, out)
+	if !errors.Is(err, spotify.ErrBusy) {
+		e.spent(now)
+	}
+	return found, err
+}
+
+// Backlog counts the tracks that wait for metadata.
+func (e *Enricher) Backlog(ctx context.Context) (int, error) {
+	var n int
+	err := e.DB.R.QueryRowContext(ctx, `SELECT count(*) FROM tracks WHERE metadata_state = 'stub' AND metadata_attempts < ? AND spotify_uri LIKE 'spotify:%'`,
+		maxAttempts).Scan(&n)
+	return n, err
 }
 
 // stop reports whether err means "no more calls now".
 func stop(err error) bool {
-	return errors.Is(err, spotify.ErrBusy) || errors.Is(err, spotify.ErrNotConnected) || errors.Is(err, spotify.ErrNotConfigured) ||
+	return errors.Is(err, errBudget) || errors.Is(err, spotify.ErrBusy) || errors.Is(err, spotify.ErrNotConnected) || errors.Is(err, spotify.ErrNotConfigured) ||
 		errors.Is(err, spotify.ErrReauthRequired) || spotify.IsStatus(err, http.StatusTooManyRequests)
 }
 
@@ -59,6 +116,13 @@ func (e *Enricher) Run(ctx context.Context) (int, error) {
 	budget := e.PerRun
 	if budget <= 0 {
 		budget = 20
+	}
+	if e.OnBacklog != nil {
+		n, err := e.Backlog(ctx)
+		if err != nil {
+			return 0, err
+		}
+		e.OnBacklog(n)
 	}
 	done := 0
 	steps := []struct {
@@ -126,7 +190,7 @@ func (e *Enricher) track(ctx context.Context, s stub) error {
 		path = "/episodes/"
 	}
 	var it spotify.Item
-	found, err := e.Get(ctx, path+IDFromURI(s.uri), &it)
+	found, err := e.get(ctx, path+IDFromURI(s.uri), &it)
 	if err != nil || !found || it.URI == "" {
 		return e.failed(ctx, "tracks", s.id, found && it.URI != "", err)
 	}
@@ -143,7 +207,7 @@ func (e *Enricher) track(ctx context.Context, s stub) error {
 
 func (e *Enricher) artist(ctx context.Context, s stub) error {
 	var a spotify.Artist
-	found, err := e.Get(ctx, "/artists/"+IDFromURI(s.uri), &a)
+	found, err := e.get(ctx, "/artists/"+IDFromURI(s.uri), &a)
 	if err != nil || !found || a.Name == "" {
 		return e.failed(ctx, "artists", s.id, found && a.Name != "", err)
 	}
@@ -168,7 +232,7 @@ func (e *Enricher) context(ctx context.Context, s stub) error {
 		Name   string          `json:"name"`
 		Images []spotify.Image `json:"images"`
 	}
-	found, err := e.Get(ctx, "/"+parts[1]+"s/"+parts[2], &out)
+	found, err := e.get(ctx, "/"+parts[1]+"s/"+parts[2], &out)
 	if err != nil || !found || out.Name == "" {
 		return e.failed(ctx, "contexts", s.id, found && out.Name != "", err)
 	}
