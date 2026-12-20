@@ -6,17 +6,9 @@ generated from Conventional Commits by the release workflow.
 
 ## [Unreleased]
 
-## [0.1.7] - 2026-12-20
+## [0.1.8] - 2026-12-20
 
 ### Fixed
-
-- A 429 from Spotify on a background call (metadata enrichment, the library check) now holds only the background
-  lane. Before, it held every lane, so after a large history import a quota refusal on track lookups stopped the
-  tracker and every user and agent action for as long as Spotify's `Retry-After` (almost a day). A 429 on the
-  playback poller or a user action still holds every lane.
-- Rate-limit holds survive a restart (kept in the database), so a restarted PlayHead no longer calls Spotify again
-  before a hold ends.
-- `Retry-After` given as an HTTP date is read too; every 429 is logged with `retry_after_s`.
 
 - A 429 on a user or agent action (including the library check's paged reads and MCP bursts) now holds only the
   interactive and background lanes; the tracker's poller is held only by its own 429.
@@ -28,6 +20,18 @@ generated from Conventional Commits by the release workflow.
 ### Added
 
 - `playhead admin spotify clear-hold` forgets the kept Spotify rate-limit holds (run it with PlayHead stopped).
+
+## [0.1.7] - 2026-12-20
+
+### Fixed
+
+- A 429 from Spotify on a background call (metadata enrichment, the library check) now holds only the background
+  lane. Before, it held every lane, so after a large history import a quota refusal on track lookups stopped the
+  tracker and every user and agent action for as long as Spotify's `Retry-After` (almost a day). A 429 on the
+  playback poller or a user action still holds every lane.
+- Rate-limit holds survive a restart (kept in the database), so a restarted PlayHead no longer calls Spotify again
+  before a hold ends.
+- `Retry-After` given as an HTTP date is read too; every 429 is logged with `retry_after_s`.
 
 ### Changed
 
@@ -255,7 +259,8 @@ the [README](README.md).
 - The release archives include the guides.
 - The release workflow pins GoReleaser to an exact version.
 
-[Unreleased]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.7...HEAD
+[Unreleased]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.8...HEAD
+[0.1.8]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.4...v0.1.5
