@@ -31,6 +31,9 @@ func wireLibrary(a *App, s *Services) error {
 	// one call per spotify.background_interval: the job runs at that pace.
 	a.RegisterJob(Job{Name: "library.sync", Interval: a.Cfg.Spotify.BackgroundEvery + 100*time.Millisecond, RunAtStart: true,
 		Run: func(ctx context.Context) error {
+			if !s.SpotifyConn.Connected(ctx) {
+				return nil // parked: a new connection kicks the syncer
+			}
 			_, err := sy.Step(ctx)
 			return err
 		}})

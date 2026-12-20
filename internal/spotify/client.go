@@ -248,6 +248,19 @@ func (c *Client) UseToken(t *Token) {
 	c.access, c.expires = t.AccessToken, c.now().Add(time.Duration(t.ExpiresIn)*time.Second)
 }
 
+// Snapshot captures the cached access token; the returned function puts it
+// back. A failed reconnect uses it so the connection that worked keeps working.
+func (c *Client) Snapshot() (restore func()) {
+	c.tokMu.Lock()
+	access, expires := c.access, c.expires
+	c.tokMu.Unlock()
+	return func() {
+		c.tokMu.Lock()
+		defer c.tokMu.Unlock()
+		c.access, c.expires = access, expires
+	}
+}
+
 // Forget drops the cached access token (disconnect, reconnect).
 func (c *Client) Forget() {
 	c.tokMu.Lock()
@@ -471,6 +484,17 @@ func parseRetryAfter(v string, now time.Time) time.Duration {
 	return fallback
 }
 
+type noRefreshKey struct{}
+
+// WithoutRefresh marks calls that must not answer a 401 by refreshing the
+// stored token: the connect flow reads the profile with a token that is not
+// stored yet, and a refresh would spend (or wrongly revoke) the previous one.
+func WithoutRefresh(ctx context.Context) context.Context {
+	return context.WithValue(ctx, noRefreshKey{}, true)
+}
+
+func noRefresh(ctx context.Context) bool { v, _ := ctx.Value(noRefreshKey{}).(bool); return v }
+
 // Do calls the Web API. body is JSON-encoded when not nil; out is decoded
 // from a JSON answer when not nil. A 2xx answer without a usable body (204,
 // or the empty and non-JSON bodies the player endpoints send) leaves out
@@ -494,7 +518,7 @@ func (c *Client) Do(ctx context.Context, lane Lane, method, path string, q url.V
 			return false, err
 		}
 		found, status, err = c.do(ctx, tok, method, path, q, body, out)
-		if attempt == 0 && IsStatus(err, http.StatusUnauthorized) {
+		if attempt == 0 && IsStatus(err, http.StatusUnauthorized) && !noRefresh(ctx) {
 			continue // the access token was revoked early: refresh once
 		}
 		var se *Error

@@ -56,6 +56,9 @@ func wireTracker(a *App, s *Services) error {
 	// spotify.enrich_per_hour an hour), on the background lane: the job runs
 	// at that pace.
 	a.RegisterJob(Job{Name: "metadata.enrich", Interval: max(sc.EnrichEvery, sc.BackgroundEvery) + 100*time.Millisecond, Run: func(ctx context.Context) error {
+		if !s.SpotifyConn.Connected(ctx) {
+			return nil // parked until a connection exists
+		}
 		_, err := enr.Run(ctx)
 		return err
 	}})
