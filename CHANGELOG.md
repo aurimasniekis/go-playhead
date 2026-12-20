@@ -6,6 +6,16 @@ generated from Conventional Commits by the release workflow.
 
 ## [Unreleased]
 
+### Fixed
+
+- Connecting Spotify no longer fails, or loses the new authorisation, when Spotify refuses the profile read that
+  follows the token exchange (a 429, a server error, a timeout). The account is saved at once and its Spotify user
+  id and display name are filled in later by a background job. Only a real authorisation failure (401 or 403) fails
+  the connect, and then the previous connection, if there was one, is left as it was (it is no longer refreshed with
+  the old token, nor dropped).
+- Metadata enrichment and the library check now sit idle while no Spotify account is connected, instead of waking
+  every few seconds, and resume with the connection.
+
 ## [0.1.7] - 2026-12-20
 
 ### Fixed

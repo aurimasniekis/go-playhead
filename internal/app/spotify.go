@@ -60,6 +60,9 @@ func wireSpotify(a *App, s *Services) error {
 	h := &httpapi.Spotify{Svc: conn}
 	s.registrars = append(s.registrars, h.Register)
 	s.browser = append(s.browser, h.MountBrowserRoutes)
+	// A connection saved while Spotify refused the profile read gets its
+	// profile later; with nothing to fill in, a run is one database read.
+	a.RegisterJob(Job{Name: "spotify.profile", Interval: time.Minute, RunAtStart: true, Run: conn.FillProfile})
 	a.RegisterJob(Job{Name: "spotify.prune", Interval: time.Hour, RunAtStart: true, Run: conn.PruneStates})
 	return nil
 }

@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"log/slog"
+	"net/http"
 	"strings"
 	"time"
 
@@ -210,12 +211,22 @@ func (s *Service) Callback(ctx context.Context, state, code, errParam string) er
 	if tok.RefreshToken == "" {
 		return &OAuthError{Code: "no_refresh_token"}
 	}
+	restore := s.Client.Snapshot()
 	s.Client.UseToken(tok)
-	me, err := s.Client.Me(ctx, spotify.LaneInteractive)
-	if err != nil {
-		s.Client.Forget()
+	var me spotify.User
+	if u, err := s.Client.Me(spotify.WithoutRefresh(ctx), spotify.LaneInteractive); err == nil {
+		me = *u
+	} else if spotify.IsStatus(err, http.StatusUnauthorized) || spotify.IsStatus(err, http.StatusForbidden) {
+		// A real authorisation failure: the new token is no good. Whatever
+		// connection existed before stays as it was.
+		restore()
 		s.Log.WarnContext(ctx, "spotify.profile_failed", "err", err.Error())
 		return &OAuthError{Code: "failed"}
+	} else {
+		// Rate limited, a server error, a timeout or a local hold: the token
+		// exchange worked, so the connection is saved and the profile is
+		// filled in later (FillProfile).
+		s.Log.WarnContext(ctx, "spotify.profile_deferred", "err", err.Error())
 	}
 	err = s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
 		ms := domain.MS(now)
@@ -227,16 +238,71 @@ func (s *Service) Callback(ctx context.Context, state, code, errParam string) er
 			accountID, me.ID, me.DisplayName, tok.Scope, s.Box.Seal([]byte(tok.RefreshToken), tokenAAD), p.UserID, ms, ms, ms); err != nil {
 			return err
 		}
-		if err := domain.Audit(ctx, tx, now, "spotify.connect", "spotify_account", accountID, map[string]any{"spotify_user_id": me.ID}); err != nil {
+		if err := domain.Audit(ctx, tx, now, "spotify.connect", "spotify_account", accountID, auditDetails(me.ID)); err != nil {
 			return err
 		}
 		return changes.Record(ctx, tx, now, changes.Change{Kind: changes.KindSpotify, ID: accountID, Action: changes.Updated})
 	})
 	if err != nil {
-		s.Client.Forget()
+		restore()
 		return err
 	}
 	s.changed()
+	return nil
+}
+
+func auditDetails(userID string) map[string]any {
+	if userID == "" {
+		return map[string]any{"profile": "pending"}
+	}
+	return map[string]any{"spotify_user_id": userID}
+}
+
+// FillProfile reads the profile of a connection that was saved without one
+// (the read was refused while connecting) and stores it. It does nothing, and
+// calls nothing, when there is no such connection. A failed read is simply
+// tried again at the next run.
+func (s *Service) FillProfile(ctx context.Context) error {
+	r, err := s.load(ctx, s.DB.R)
+	if err != nil || r == nil || r.status != StatusConnected || r.userID != "" {
+		return err
+	}
+	authorized := r.authorizedAt
+	me, err := s.Client.Me(ctx, spotify.LaneBackground)
+	if err != nil {
+		if spotify.IsStatus(err, http.StatusTooManyRequests) || errors.Is(err, spotify.ErrBusy) {
+			return nil
+		}
+		return err
+	}
+	if me.ID == "" {
+		return nil
+	}
+	err = s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+		// Only the connection that was read: a reconnect in between wins.
+		res, err := tx.ExecContext(ctx, `UPDATE spotify_account SET spotify_user_id = ?, display_name = ?, updated_at = ?, revision = revision + 1
+			WHERE id = ? AND status = 'connected' AND spotify_user_id = '' AND authorized_at IS ?`, me.ID, me.DisplayName, domain.MS(now), accountID, nullInt(authorized))
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil
+		}
+		if err := domain.Audit(ctx, tx, now, "spotify.profile", "spotify_account", accountID, map[string]any{"spotify_user_id": me.ID}); err != nil {
+			return err
+		}
+		return changes.Record(ctx, tx, now, changes.Change{Kind: changes.KindSpotify, ID: accountID, Action: changes.Updated})
+	})
+	if err == nil {
+		s.changed()
+	}
+	return err
+}
+
+func nullInt(n sql.NullInt64) any {
+	if n.Valid {
+		return n.Int64
+	}
 	return nil
 }
 

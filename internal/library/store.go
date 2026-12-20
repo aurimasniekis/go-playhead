@@ -34,6 +34,9 @@ func loadAccount(ctx context.Context, q store.Execer) (account, bool, error) {
 	if err != nil {
 		return a, false, err
 	}
+	if a.userID == "" {
+		return a, false, nil // saved while the profile read was refused: wait for it
+	}
 	a.authorizedAt = auth.Int64
 	a.scopes = map[string]bool{}
 	for _, s := range strings.Fields(scopes) {
