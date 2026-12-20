@@ -97,6 +97,9 @@ func TestLoadReportsAllProblemsWithKeys(t *testing.T) {
 		"library:",
 		"  interval: 10s",
 		"  playlists: mine",
+		"spotify:",
+		"  enrich_interval: 500ms",
+		"  enrich_per_hour: 0",
 	}, "\n")
 	_, err := Load(Options{
 		Path: "c.yaml", LookupEnv: envFrom(map[string]string{"PLAYHEAD_HTTP_MAX_BODY_BYTES": "lots"}),
@@ -112,6 +115,8 @@ func TestLoadReportsAllProblemsWithKeys(t *testing.T) {
 		"tracker.min_play: must be between",
 		"library.interval: must be between",
 		"library.playlists: must be owned, all or off",
+		"spotify.enrich_interval: must be between 1s and 1h",
+		"spotify.enrich_per_hour: must be between 1 and 3600",
 		"bogus (line 9): unknown key",
 		"PLAYHEAD_HTTP_MAX_BODY_BYTES: invalid integer",
 	} {

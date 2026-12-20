@@ -1763,6 +1763,10 @@ components:
     Status:
       additionalProperties: false
       properties:
+        background_held_until:
+          description: "While background Spotify calls (metadata enrichment, the library check) are held after Spotify answered 429: when they resume. Tracking and user actions are not held by it."
+          format: date-time
+          type: string
         consecutive_errors:
           format: int64
           type: integer
@@ -1791,6 +1795,10 @@ components:
           type: boolean
         problem:
           description: Why the tracker is not polling.
+          type: string
+        rate_limited_until:
+          description: "While Spotify rate limits the playback poller: when polling resumes."
+          format: date-time
           type: string
       required:
         - enabled

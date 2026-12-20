@@ -288,7 +288,9 @@ func TestReconcileFillsGapsFromRecentlyPlayed(t *testing.T) {
 }
 
 func TestEnrichmentCompletesImportedTracks(t *testing.T) {
-	e, fake := spotifyEnv(t, apptest.WithConfig(func(c *config.Config) { c.Spotify.BackgroundEvery = time.Second }))
+	e, fake := spotifyEnv(t, apptest.WithConfig(func(c *config.Config) {
+		c.Spotify.BackgroundEvery, c.Spotify.EnrichEvery = time.Second, time.Second
+	}))
 	connectSpotify(t, e, e.Admin)
 	full := spotifytest.Track("X", "Old X (Remastered)", 201_000)
 	fake.Handle("GET /tracks/X", func(w http.ResponseWriter, _ *http.Request) {
@@ -349,7 +351,9 @@ func TestEnrichmentCompletesImportedTracks(t *testing.T) {
 // (the track is a name-only stub). It counts while the length is unknown; once
 // the enrichment learns the length, the minimum listened share applies to it.
 func TestEnrichmentAppliesMinListenedShareToImportedPlays(t *testing.T) {
-	e, fake := spotifyEnv(t, apptest.WithConfig(func(c *config.Config) { c.Spotify.BackgroundEvery = time.Second }))
+	e, fake := spotifyEnv(t, apptest.WithConfig(func(c *config.Config) {
+		c.Spotify.BackgroundEvery, c.Spotify.EnrichEvery = time.Second, time.Second
+	}))
 	connectSpotify(t, e, e.Admin)
 	fake.Handle("GET /tracks/X", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

@@ -62,6 +62,9 @@ the audit log.
 | Key | Default | |
 |---|---|---|
 | `spotify.client_id` and the secret | empty | The Spotify app ([Spotify app setup](spotify-app.md)). Empty disables Spotify. |
+| `spotify.background_interval` | `2s` | Shortest time between background Spotify calls (the library check, metadata lookups), `100ms` to `1m`. Playback polling and user actions are not slowed by it. |
+| `spotify.enrich_interval` | `30s` | Shortest time between two metadata lookups (tracks, artists and playlists known only by name, such as after a history import), `1s` to `1h`. |
+| `spotify.enrich_per_hour` | `20` | Most metadata lookups in any hour (`1` to `3600`). With `enrich_interval` it keeps enrichment well below Spotify's quota, so a large import is completed slowly: about 480 tracks a day. See [Decisions](../DECISIONS.md#spotify-rate-limits-hold-one-lane). |
 | `tracker.enabled` | `true` | Poll Spotify and record plays. Off: PlayHead still controls playback and serves what it recorded. |
 | `tracker.playing_interval` | `5s` | Poll interval while something plays. |
 | `tracker.paused_interval` | `15s` | Poll interval while paused. |

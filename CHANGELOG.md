@@ -6,6 +6,27 @@ generated from Conventional Commits by the release workflow.
 
 ## [Unreleased]
 
+### Fixed
+
+- A 429 from Spotify on a background call (metadata enrichment, the library check) now holds only the background
+  lane. Before, it held every lane, so after a large history import a quota refusal on track lookups stopped the
+  tracker and every user and agent action for as long as Spotify's `Retry-After` (almost a day). A 429 on the
+  playback poller or a user action still holds every lane.
+- Rate-limit holds survive a restart (kept in the database), so a restarted PlayHead no longer calls Spotify again
+  before a hold ends.
+- `Retry-After` given as an HTTP date is read too; every 429 is logged with `retry_after_s`.
+
+### Changed
+
+- Metadata enrichment is paced on its own: one lookup per `spotify.enrich_interval` (new, default `30s`) and at most
+  `spotify.enrich_per_hour` (new, default `20`) in any hour, instead of one every `spotify.background_interval`
+  (2 s). After a quota refusal (`QUOTA_EXCEEDED`) background calls back off on top of `Retry-After`: 15 minutes,
+  doubling with each further refusal, up to a day. **A large import is now completed slowly**, about 480 tracks a day
+  with the defaults ([upgrading](docs/guides/upgrade.md#paced-enrichment)).
+- `GET /api/v1/tracker` reports `rate_limited_until` (the poller is held) and `background_held_until` (background
+  calls are held). New metrics `playhead_spotify_hold_until_seconds` (per lane) and
+  `playhead_metadata_enrich_backlog` (tracks waiting for metadata).
+
 ## [0.1.6] - 2026-12-17
 
 ### Fixed

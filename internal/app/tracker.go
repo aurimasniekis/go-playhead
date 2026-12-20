@@ -28,7 +28,7 @@ func wireTracker(a *App, s *Services) error {
 		Opts: tracker.Options{Enabled: c.Enabled, PlayingEvery: c.PlayingInterval, PausedEvery: c.PausedInterval, IdleEvery: c.IdleInterval,
 			PauseGrace: c.PauseGrace, RecordPrivate: c.RecordPrivate},
 		OnPoll: func(outcome string) { a.Metrics.TrackerPolls.WithLabelValues(outcome).Inc() }}
-	s.Tracker = &tracker.Service{Store: st, Poller: p}
+	s.Tracker = &tracker.Service{Store: st, Poller: p, HoldUntil: s.Spotify.GateUntil}
 	s.Plays = &plays.Service{Deps: s.Deps, MinPlay: c.MinPlay, MinListenedPercent: a.Cfg.Stats.MinListenedPercent}
 	s.SpotifyConn.OnChange = p.Nudge
 	s.Player = &player.Service{Deps: s.Deps, Client: s.Spotify, Nudge: p.Nudge, Hold: p.Hold, Log: a.Log}
@@ -46,12 +46,16 @@ func wireTracker(a *App, s *Services) error {
 		_, err := rec.Run(ctx)
 		return err
 	}})
-	enr := &catalog.Enricher{Deps: s.Deps, Log: a.Log, Get: func(ctx context.Context, path string, out any) (bool, error) {
-		return s.Spotify.Do(ctx, spotify.LaneBackground, http.MethodGet, path, nil, nil, out)
-	}}
-	// The background lane admits one call per spotify.background_interval, so
-	// the job runs at that pace and usually looks one row up.
-	a.RegisterJob(Job{Name: "metadata.enrich", Interval: a.Cfg.Spotify.BackgroundEvery + 100*time.Millisecond, Run: func(ctx context.Context) error {
+	sc := a.Cfg.Spotify
+	enr := &catalog.Enricher{Deps: s.Deps, Log: a.Log, Every: sc.EnrichEvery, PerHour: sc.EnrichPerHour,
+		OnBacklog: func(n int) { a.Metrics.EnrichBacklog.Set(float64(n)) },
+		Get: func(ctx context.Context, path string, out any) (bool, error) {
+			return s.Spotify.Do(ctx, spotify.LaneBackground, http.MethodGet, path, nil, nil, out)
+		}}
+	// The enricher looks one row up per spotify.enrich_interval (and at most
+	// spotify.enrich_per_hour an hour), on the background lane: the job runs
+	// at that pace.
+	a.RegisterJob(Job{Name: "metadata.enrich", Interval: max(sc.EnrichEvery, sc.BackgroundEvery) + 100*time.Millisecond, Run: func(ctx context.Context) error {
 		_, err := enr.Run(ctx)
 		return err
 	}})

@@ -15,7 +15,9 @@ type Spotify struct {
 	ClientSecretFile string        `yaml:"client_secret_file" desc:"File containing spotify.client_secret."`
 	AccountsBaseURL  string        `yaml:"accounts_base_url" desc:"Spotify accounts service base URL (authorize and token endpoints)."`
 	APIBaseURL       string        `yaml:"api_base_url" desc:"Spotify Web API base URL."`
-	BackgroundEvery  time.Duration `yaml:"background_interval" desc:"Shortest time between background Spotify calls (metadata enrichment). Playback polling and user actions are not slowed by it."`
+	BackgroundEvery  time.Duration `yaml:"background_interval" desc:"Shortest time between background Spotify calls (the library check and metadata enrichment). Playback polling and user actions are not slowed by it."`
+	EnrichEvery      time.Duration `yaml:"enrich_interval" desc:"Shortest time between two metadata lookups (tracks, artists and playlists that hold only names, such as after a history import). Keeps enrichment well below Spotify's quota; playback polling and user actions are not slowed by it."`
+	EnrichPerHour    int           `yaml:"enrich_per_hour" desc:"Most metadata lookups in any hour. With enrich_interval it bounds how fast a large import is completed."`
 }
 
 // Configured reports whether a Spotify account can be connected.
@@ -56,6 +58,8 @@ func spotifyDefaults() Spotify {
 		AccountsBaseURL: "https://accounts.spotify.com",
 		APIBaseURL:      "https://api.spotify.com/v1",
 		BackgroundEvery: 2 * time.Second,
+		EnrichEvery:     30 * time.Second,
+		EnrichPerHour:   20,
 	}
 }
 
@@ -81,6 +85,12 @@ func (c *Config) validateSpotify() []error {
 	}
 	if s.BackgroundEvery < 100*time.Millisecond || s.BackgroundEvery > time.Minute {
 		add("spotify.background_interval", "must be between 100ms and 1m")
+	}
+	if s.EnrichEvery < time.Second || s.EnrichEvery > time.Hour {
+		add("spotify.enrich_interval", "must be between 1s and 1h")
+	}
+	if s.EnrichPerHour < 1 || s.EnrichPerHour > 3600 {
+		add("spotify.enrich_per_hour", "must be between 1 and 3600")
 	}
 	if s.Configured() {
 		// Spotify accepts https redirect URIs, or http on a loopback IP

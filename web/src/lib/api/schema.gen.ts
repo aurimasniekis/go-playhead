@@ -2025,6 +2025,11 @@ export interface components {
             direction: "next" | "previous";
         };
         Status: {
+            /**
+             * Format: date-time
+             * @description While background Spotify calls (metadata enrichment, the library check) are held after Spotify answered 429: when they resume. Tracking and user actions are not held by it.
+             */
+            background_held_until?: string;
             /** Format: int64 */
             consecutive_errors: number;
             /** @description False when tracking is switched off in the configuration. */
@@ -2044,6 +2049,11 @@ export interface components {
             polling: boolean;
             /** @description Why the tracker is not polling. */
             problem?: string;
+            /**
+             * Format: date-time
+             * @description While Spotify rate limits the playback poller: when polling resumes.
+             */
+            rate_limited_until?: string;
         };
         Streaks: {
             /** @description The day with the most listening time. */

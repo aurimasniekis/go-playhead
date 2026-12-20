@@ -2,6 +2,8 @@ package obs
 
 import (
 	"runtime"
+	"sync"
+	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
@@ -26,6 +28,42 @@ type Metrics struct {
 	AuthEvents    *prometheus.CounterVec
 	SpotifyCalls  *prometheus.CounterVec
 	TrackerPolls  *prometheus.CounterVec
+	// EnrichBacklog is the number of tracks waiting for metadata.
+	EnrichBacklog prometheus.Gauge
+
+	holds *holdCollector
+}
+
+// SetSpotifyHolds names the function that reports when a Spotify lane may
+// call again (zero when it is open); playhead_spotify_hold_until_seconds reads
+// it at each scrape.
+func (m *Metrics) SetSpotifyHolds(lanes []string, until func(lane string) time.Time) {
+	m.holds.mu.Lock()
+	defer m.holds.mu.Unlock()
+	m.holds.lanes, m.holds.until = lanes, until
+}
+
+// holdCollector reports each lane's hold-until as Unix seconds, 0 when open.
+type holdCollector struct {
+	desc  *prometheus.Desc
+	mu    sync.Mutex
+	lanes []string
+	until func(lane string) time.Time
+}
+
+func (h *holdCollector) Describe(ch chan<- *prometheus.Desc) { ch <- h.desc }
+
+func (h *holdCollector) Collect(ch chan<- prometheus.Metric) {
+	h.mu.Lock()
+	lanes, until := h.lanes, h.until
+	h.mu.Unlock()
+	for _, l := range lanes {
+		v := 0.0
+		if t := until(l); !t.IsZero() {
+			v = float64(t.Unix())
+		}
+		ch <- prometheus.MustNewConstMetric(h.desc, prometheus.GaugeValue, v, l)
+	}
 }
 
 // NewMetrics registers collectors on a fresh registry.
@@ -80,7 +118,13 @@ func NewMetrics(version string) *Metrics {
 	m.TrackerPolls = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "playhead_tracker_polls_total", Help: "Tracker polls by outcome (ok, error, rate_limited, parked).",
 	}, []string{"outcome"})
-	reg.MustRegister(m.SpotifyCalls, m.TrackerPolls)
+	m.EnrichBacklog = prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "playhead_metadata_enrich_backlog", Help: "Tracks waiting for their metadata from Spotify (for example after a history import).",
+	})
+	m.holds = &holdCollector{desc: prometheus.NewDesc("playhead_spotify_hold_until_seconds",
+		"When each Spotify client lane (poller, interactive, background) may call Spotify again after a 429, as Unix seconds; 0 when the lane is open.",
+		[]string{"lane"}, nil)}
+	reg.MustRegister(m.SpotifyCalls, m.TrackerPolls, m.EnrichBacklog, m.holds)
 	reg.MustRegister(build, m.HTTPRequests, m.HTTPDuration, m.HTTPInflight, m.Errors, m.Jobs, m.JobDuration,
 		m.MCPCalls, m.EventsPublish, m.EventsPending, m.EventsFailed,
 		m.AuthEvents)

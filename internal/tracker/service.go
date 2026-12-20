@@ -9,12 +9,16 @@ import (
 
 	"github.com/aurimasniekis/go-playhead/internal/catalog"
 	"github.com/aurimasniekis/go-playhead/internal/domain"
+	"github.com/aurimasniekis/go-playhead/internal/spotify"
 )
 
 // Service answers questions about the tracker and playback for the API.
 type Service struct {
 	Store  *Store
 	Poller *Poller
+	// HoldUntil, when set, says until when a Spotify lane is held after a
+	// 429 (zero when open); the status reports it.
+	HoldUntil func(lane spotify.Lane) time.Time
 }
 
 // DeviceInfo is a Spotify Connect device.
@@ -121,6 +125,9 @@ type Status struct {
 	LastErrorAt       *time.Time `json:"last_error_at,omitempty"`
 	ConsecutiveErrors int        `json:"consecutive_errors"`
 	PlaysRecorded     int64      `json:"plays_recorded"`
+	RateLimitedUntil  *time.Time `json:"rate_limited_until,omitempty" doc:"While Spotify rate limits the playback poller: when polling resumes."`
+	// BackgroundHeldUntil is the background lane's hold.
+	BackgroundHeldUntil *time.Time `json:"background_held_until,omitempty" doc:"While background Spotify calls (metadata enrichment, the library check) are held after Spotify answered 429: when they resume. Tracking and user actions are not held by it."`
 }
 
 // Status reports the tracker's health.
@@ -141,6 +148,14 @@ func (s *Service) Status(ctx context.Context) (*Status, error) {
 		out.Problem = "tracking is paused"
 	}
 	out.Polling = out.Problem == ""
+	if s.HoldUntil != nil {
+		if t := s.HoldUntil(spotify.LanePoller); !t.IsZero() {
+			out.RateLimitedUntil = &t
+		}
+		if t := s.HoldUntil(spotify.LaneBackground); !t.IsZero() {
+			out.BackgroundHeldUntil = &t
+		}
+	}
 	err = s.Store.DB.R.QueryRowContext(ctx, `SELECT count(*) FROM plays`).Scan(&out.PlaysRecorded)
 	return out, err
 }

@@ -88,7 +88,8 @@ with the details an event needs) and compares Spotify's lists with it every `lib
   during that confirmation confirms again, up to a cap, after which the check ends and the next one tries again. Playlists are skipped while their `snapshot_id` is unchanged; a
   changed one is read whole and, when it spans several pages, its snapshot is checked again so a mixed read is redone.
 - **Rate budget.** The check shares the client's background lane: one call per `spotify.background_interval`, held
-  for two seconds after each user action and while Spotify is rate limiting. It is a step machine that keeps its progress in memory: a restart
+  for two seconds after each user action and while the background lane is held after a 429
+  ([rate limits](#spotify-rate-limits-hold-one-lane)). It is a step machine that keeps its progress in memory: a restart
   begins a new check, and the baseline only ever changes from a complete read.
 - **Duplicates.** Playlist items are a multiset of URIs; events give a `count` per item. Reordering is no change.
   Spotify removes every copy of a removed item, and the event says how many that were.
@@ -106,6 +107,37 @@ with the details an event needs) and compares Spotify's lists with it every `lib
   playlists are not; granting a scope means connecting again, which takes a new baseline.
 - **Only with events.** The check exists to publish events; it does not run while Pulse is off, and `library.enabled`
   turns it off on its own. Reading the library in the UI and through MCP stays a live call to Spotify.
+
+## Spotify rate limits hold one lane
+
+The Spotify client sorts every call into a lane: **poller** (the playback poller and the recently played reconcile),
+**interactive** (user and agent actions) and **background** (metadata enrichment and the library check). When Spotify
+answers 429:
+
+- **On the background lane**, only the background lane is held, for Spotify's `Retry-After`. A background job can
+  therefore never stop tracking or user actions. A quota refusal (reason `QUOTA_EXCEEDED`, or a `Retry-After` of
+  10 minutes or more) adds a back-off on top: 15 minutes after the first, doubling with each further quota 429 without a
+  successful background call in between, up to 24 hours.
+- **On the poller or interactive lane**, every lane is held for `Retry-After`: Spotify is then refusing the calls that
+  matter most, and background work must not add to them.
+
+While a lane is held, its calls are refused inside PlayHead without reaching Spotify (the poller and user actions get a
+429 with the time left, background calls wait). Holds are kept in the database (`spotify_holds`), so a restart does not
+call Spotify again before a hold ends. `GET /api/v1/tracker` reports `rate_limited_until` and
+`background_held_until`; `/metrics` has `playhead_spotify_hold_until_seconds` per lane, and every 429 is logged with
+`retry_after_s` (`spotify.call`, and `spotify.hold` for the hold it causes).
+
+**Enrichment budget.** Metadata lookups are paced on their own, on top of the background lane: at most one per
+`spotify.enrich_interval` (default 30 s) and at most `spotify.enrich_per_hour` (default 20) in any hour. Spotify's
+quota is not documented, so the defaults come from what was seen after a large history import, when PlayHead looked tracks
+up one by one every two seconds (about 27 a minute): Spotify answered `QUOTA_EXCEEDED` with a Retry-After of almost a day
+after about 850 lookups in half an hour, and again after about 620 when the hold ended. Spotify no longer has batch
+lookups, so this cannot be done in fewer calls. A background volume of about 880 calls a day, spread out (library check
+included), never drew a 429. 20 lookups an hour is 480 a day, below the burst that drew the second refusal and, with the
+library check, about the volume known to be accepted; within an hour they come no faster than two a minute, a
+thirteenth of the rate that was refused. A large import is therefore completed slowly (about 480 tracks a day; the
+gauge `playhead_metadata_enrich_backlog` shows how many wait). The budget is kept in memory, so a restart may spend up
+to one more hour's worth; a hold is kept across restarts.
 
 ## Assistants sign in through a narrow OAuth server
 
