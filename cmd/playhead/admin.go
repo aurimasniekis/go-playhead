@@ -44,6 +44,11 @@ const adminUsage = `Usage: playhead admin <command> [flags]
   set-password --username NAME
       Reset a user's password (ends their sessions). Password input as above.
 
+  spotify clear-hold
+      Forget the Spotify rate-limit holds kept in the database, so the next start
+      calls Spotify at once. Stop PlayHead first: a running process keeps its holds
+      in memory and saves them again. Needs no --username.
+
 Common flags (--config, --set, …) are accepted by every admin command.
 `
 
@@ -63,6 +68,12 @@ func cmdAdmin(args []string, stdout, stderr io.Writer) error {
 		}
 		sub, rest = "token-create", rest[1:]
 	}
+	if sub == "spotify" {
+		if len(rest) == 0 || rest[0] != "clear-hold" {
+			return errors.New("admin spotify: expected clear-hold")
+		}
+		sub, rest = "spotify-clear-hold", rest[1:]
+	}
 	c := newCommon("admin "+sub, stderr)
 	username := c.fs.String("username", "", "username")
 	display := c.fs.String("display-name", "", "display name (bootstrap)")
@@ -73,7 +84,7 @@ func cmdAdmin(args []string, stdout, stderr io.Writer) error {
 	if err := c.fs.Parse(rest); err != nil {
 		return err
 	}
-	if *username == "" {
+	if *username == "" && sub != "spotify-clear-hold" {
 		return errors.New("--username is required")
 	}
 	l, err := c.load(io.Discard)
@@ -87,6 +98,13 @@ func cmdAdmin(args []string, stdout, stderr io.Writer) error {
 	}
 	defer a.Close()
 	switch sub {
+	case "spotify-clear-hold":
+		n, err := a.Svc.SpotifyConn.ClearHolds(ctx)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "cleared %d Spotify rate-limit hold(s); start PlayHead to call Spotify again\n", n)
+		return nil
 	case "bootstrap":
 		has, err := a.Auth.HasUsers(ctx)
 		if err != nil {

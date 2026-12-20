@@ -50,6 +50,12 @@ from the start; only their album art, artists' pictures and track lengths fill i
 how many tracks wait (`playhead_metadata_enrich_backlog`). Raise the two settings only if you know your Spotify app's
 quota allows it: going faster is what made Spotify refuse calls for a day ([Decisions](../DECISIONS.md#spotify-rate-limits-hold-one-lane)).
 
+### Rate-limit holds
+
+A rate-limit hold from Spotify now survives a restart, so a restarted PlayHead does not call Spotify before it ends.
+If a long hold is no longer wanted, stop PlayHead, run `playhead admin spotify clear-hold` and start it again. A 429 on
+a user or agent action holds only the interactive and background lanes; tracking carries on.
+
 ## Versions
 
 Versions follow Semantic Versioning, and the changelog lists what changed in each. The API lives under `/api/v1` and event types carry a version: event fields are only added, and a breaking change to an

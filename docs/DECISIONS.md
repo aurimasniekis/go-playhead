@@ -118,14 +118,22 @@ answers 429:
   therefore never stop tracking or user actions. A quota refusal (reason `QUOTA_EXCEEDED`, or a `Retry-After` of
   10 minutes or more) adds a back-off on top: 15 minutes after the first, doubling with each further quota 429 without a
   successful background call in between, up to 24 hours.
-- **On the poller or interactive lane**, every lane is held for `Retry-After`: Spotify is then refusing the calls that
-  matter most, and background work must not add to them.
+- **On the interactive lane**, the interactive and background lanes are held for `Retry-After`. The poller is not:
+  the library check's paged reads and bursts of agent calls (MCP) must never be able to stop tracking.
+- **On the poller lane**, every lane is held for `Retry-After`: Spotify is then refusing the calls that matter most,
+  and nothing else must add to them.
 
 While a lane is held, its calls are refused inside PlayHead without reaching Spotify (the poller and user actions get a
 429 with the time left, background calls wait). Holds are kept in the database (`spotify_holds`), so a restart does not
 call Spotify again before a hold ends. `GET /api/v1/tracker` reports `rate_limited_until` and
 `background_held_until`; `/metrics` has `playhead_spotify_hold_until_seconds` per lane, and every 429 is logged with
 `retry_after_s` (`spotify.call`, and `spotify.hold` for the hold it causes).
+
+To end a kept hold early (for example after raising a quota with Spotify), stop PlayHead and run
+`playhead admin spotify clear-hold`; it deletes the rows in `spotify_holds` and needs no user. It must run while
+PlayHead is stopped, because a running process keeps its holds in memory and saves them again. Saves of a lane's hold
+are serialized and carry the state as it is when the save runs, so a restart never reads an older hold than the last one
+set.
 
 **Enrichment budget.** Metadata lookups are paced on their own, on top of the background lane: at most one per
 `spotify.enrich_interval` (default 30 s) and at most `spotify.enrich_per_hour` (default 20) in any hour. Spotify's
