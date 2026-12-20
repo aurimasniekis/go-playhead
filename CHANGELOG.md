@@ -6,6 +6,8 @@ generated from Conventional Commits by the release workflow.
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-20
+
 ### Fixed
 
 - Connecting Spotify no longer fails, or loses the new authorisation, when Spotify refuses the profile read that
@@ -269,7 +271,8 @@ the [README](README.md).
 - The release archives include the guides.
 - The release workflow pins GoReleaser to an exact version.
 
-[Unreleased]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.8...HEAD
+[Unreleased]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.9...HEAD
+[0.1.9]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/aurimasniekis/go-playhead/compare/v0.1.5...v0.1.6
